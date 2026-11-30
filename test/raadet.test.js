@@ -22,6 +22,17 @@ test("utvidelsene står på 0 i casen og endrer ingen kontrolltall", () => {
   assert.equal(r0(beregnAltI(d.sesong, d.saler, d.program, C(d)).nv), 173787);
 });
 
+test("rammen under 0 gir avstå, ikke en tom side (full gjennomgang 30.11, funn 3)", () => {
+  for (const ramme of [-1, -250000, 0]) {
+    const d = standardSesong();
+    d.sesong.ramme = ramme;
+    assert.equal(raadet(d.sesong, d.saler, d.program).valg.id, "avstaa");
+  }
+  // Casen gir fortsatt C
+  const c = standardSesong();
+  assert.equal(raadet(c.sesong, c.saler, c.program).valg.id, "C");
+});
+
 test("bar: 100 kr per gjest, halvparten til Sceneskift, kommer måneden etter konserten", () => {
   const d = standardSesong();
   Object.assign(d.sesong, { barPerGjest: 100, barAndel: 0.5 });

@@ -372,7 +372,8 @@ function notatValg(sesong, hd) {
   let best = null;
   for (const x of hd) {
     const naa = x.hent(sesong);
-    if (!holder(naa) || !holder(x.hent(lav))) continue;
+    // Avstå holder alltid (ingen betalinger), også om rammen er satt under 0. Da finnes det alltid et råd
+    if (x.type !== "avstaa" && (!holder(naa) || !holder(x.hent(lav)))) continue;
     if (!best || naa.nv > best.nv) best = { id: x.id, nv: naa.nv, hd: x };
   }
   return best;
