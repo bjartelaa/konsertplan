@@ -1343,6 +1343,23 @@ const SPOR_HVORFOR = {
   uforutsett: "Betales for hver konsert i konsertmåneden. Utenfor casen.",
   markedsforing: "Fordeles likt på de tolv konsertene og betales måneden før hver konsert. Utenfor casen.",
 };
+/** Tallene per konsert og betalingslinjene hver forutsetning går inn i (beregnPlan i motor.js). */
+const SPOR_PAAVIRKER = {
+  billettpris: { konsert: ["n", "billettnetto", "leie", "bidrag"], linjer: ["billetter", "leie"] },
+  gebyr: { konsert: ["n", "billettnetto", "leie", "bidrag"], linjer: ["billetter", "leie"] },
+  utgiftPerBillett: { konsert: ["n", "utgift", "bidrag"], linjer: ["utgift"] },
+  pakke: { konsert: ["pakke", "bidrag"], linjer: ["pakke"] },
+  pakkeDel1Andel: { konsert: ["pakke"], linjer: ["pakke"] },
+  rente: { konsert: [], linjer: [] },
+  konvensjon: { konsert: [], linjer: [] },
+  ramme: { konsert: [], linjer: [] },
+  etterspoerselsfaktor: { konsert: ["n", "billettnetto", "utgift", "leie", "bidrag"], linjer: ["billetter", "utgift", "leie"] },
+  laanRente: { konsert: [], linjer: [] },
+  barPerGjest: { konsert: ["n", "bar", "bidrag"], linjer: ["bar"] },
+  barAndel: { konsert: ["n", "bar", "bidrag"], linjer: ["bar"] },
+  uforutsett: { konsert: ["uforutsett", "bidrag"], linjer: ["uforutsett"] },
+  markedsforing: { konsert: ["markedsforing", "bidrag"], linjer: ["markedsforing"] },
+};
 const KONVENSJON_NAVN = { aar: "(1 + r)^(t/12)", maaned: "(1 + r/12)^t" };
 
 function sporDef(felt) {
@@ -1399,7 +1416,9 @@ function renderSpor() {
     .map(f => { const dd = sporDef(f); return `${dd.navn.toLowerCase()} ${dd.vis(s[f])}`; });
   if (d.saler.some(x => (x.lokaleeffekt ?? 1) !== 1)) andre.push("lokaleeffekt i en sal");
   if (d.program.some(k => k.pakkeAvvik)) andre.push("pakke per konsert");
-  const andreTekst = andre.length ? `Før betyr verdien i casen for denne forutsetningen, med resten som nå. Også endret fra casen: ${andre.join(", ")}.` : "Alt annet er som i casen, så «før» er casen.";
+  const andreTekst = lik
+    ? (andre.length ? `Tallene under er med verdiene nå. Endret fra casen: ${andre.join(", ")}.` : "Alt er som i casen, så tallene under er casens tall.")
+    : (andre.length ? `Før betyr verdien i casen for denne forutsetningen, med resten som nå. Også endret fra casen: ${andre.join(", ")}.` : "Alt annet er som i casen, så «før» er casen.");
 
   if (!el) {
     el = h("div", { id: "spor-panel", class: "spor-bakgrunn", onclick: e => { if (e.target === el) lukkSpor(); } });
@@ -1411,44 +1430,43 @@ function renderSpor() {
 
   const hode = h("header", { class: "spor-hode" },
     h("div", {},
-      h("p", { class: "spor-over" }, "Spor endringen"),
-      h("h2", {}, def.navn, ": ", h("span", { class: "tall" }, def.vis(sp.fra)), " → ", h("span", { class: "tall spor-ny" }, def.vis(sp.til)))),
+      h("p", { class: "spor-over" }, lik ? "Løypa til rådet" : "Spor endringen"),
+      lik ? h("h2", {}, def.navn, ": ", h("span", { class: "tall spor-ny" }, def.vis(sp.til)), h("span", { class: "spor-som-casen" }, " som i casen"))
+        : h("h2", {}, def.navn, ": ", h("span", { class: "tall" }, def.vis(sp.fra)), " → ", h("span", { class: "tall spor-ny" }, def.vis(sp.til)))),
     h("div", { class: "spor-hode-hoyre" },
       h("div", { class: "chips", role: "group", "aria-label": "Sal som vises steg for steg" },
         ...sp.saler.map(x => h("button", { type: "button", class: "chip", "aria-pressed": String(x.id === valgt.id), onclick: () => { state.sporSal = x.id; renderSpor(); } }, x.type === "egen" ? "Egen plan" : `Alt i ${x.kort ?? x.navn}`))),
       h("button", { type: "button", class: "spor-lukk", onclick: lukkSpor, "aria-label": "Lukk" }, "Lukk ✕")));
 
-  if (lik) {
-    el.replaceChildren(h("div", { class: "spor-flate", role: "dialog", "aria-modal": "true", "aria-label": "Spor endringen" }, hode,
-      h("p", { class: "spor-tom" }, "Verdien er som i casen. Endre den først, så viser panelet hva endringen gjør.")));
-    return;
-  }
+  // Hva forutsetningen virker på, så løypa vises også når verdien er som i casen (Bjarte 30.11)
+  const P = SPOR_PAAVIRKER[def.felt] ?? { konsert: [], linjer: [] };
 
   // 2. Per konsert
   const a = valgt.foer, b = valgt.etter;
   const MAAL = [
-    ["n", "Billetter", true, false], ["billettnetto", "Billettoppgjør", true, true], ["utgift", "Publikumsutgift", false, true],
-    ["pakke", "Pakke", false, true], ["leie", "Leie", false, true], ["bar", "Bar", true, true],
-    ["uforutsett", "Uforutsett", false, true], ["markedsforing", "Markedsføring", false, true], ["bidrag", "Bidrag", true, true],
+    ["n", "Billetter", true], ["billettnetto", "Billettoppgjør", true], ["utgift", "Publikumsutgift", false],
+    ["pakke", "Pakke", false], ["leie", "Leie", false], ["bar", "Bar", true],
+    ["uforutsett", "Uforutsett", false], ["markedsforing", "Markedsføring", false], ["bidrag", "Bidrag", true],
   ];
-  const endret = MAAL.filter(([k]) => a.perKonsert.some((x, i) => Math.abs((x[k] ?? 0) - (b.perKonsert[i][k] ?? 0)) > 0.005));
+  const kolonner = MAAL.filter(([k]) => P.konsert.includes(k) || a.perKonsert.some((x, i) => Math.abs((x[k] ?? 0) - (b.perKonsert[i][k] ?? 0)) > 0.005));
   const sum = (liste, k) => liste.reduce((t, x) => t + (x[k] ?? 0), 0);
+  const valgtNavn = valgt.type === "egen" ? "Egen plan, salen konsert for konsert" : `Alt i ${salNavn(valgt)}`;
   let konsertInnhold;
-  if (!endret.length) {
-    konsertInnhold = [h("p", { class: "spor-tekst" }, "Ingenting endres per konsert.")];
+  if (!kolonner.length) {
+    konsertInnhold = [h("p", { class: "spor-tekst" }, lik ? `${def.navn} påvirker ingen tall per konsert.` : "Ingenting endres per konsert.")];
   } else {
-    const celle = (godt, v0, v1) => h("td", { class: "hoyre" }, h("div", { class: "tall spor-verdi" }, tall(v1)), endring(v0, v1, godt));
+    const celle = (godt, v0, v1) => h("td", { class: "hoyre" }, h("div", { class: "tall spor-verdi" }, tall(v1)), lik ? null : endring(v0, v1, godt));
     konsertInnhold = [
-      h("p", { class: "spor-tekst" }, `${valgt.type === "egen" ? "Egen plan, salen konsert for konsert" : `Alt i ${salNavn(valgt)}`}. Hver celle viser tallet nå og endringen fra før.${valgt.id === "B" ? " Den faste leien i B betales for sesongen, ikke per konsert, og står under måned for måned." : ""}`),
+      h("p", { class: "spor-tekst" }, `${valgtNavn}. ${lik ? "Kolonnene er tallene forutsetningen går inn i." : "Hver celle viser tallet nå og endringen fra før."}${valgt.id === "B" ? " Den faste leien i B betales for sesongen, ikke per konsert, og står under måned for måned." : ""}`),
       h("div", { class: "tabellramme" }, h("table", { class: "spor-tabell" },
-        h("thead", {}, h("tr", {}, h("th", {}, "Konsert"), ...endret.map(([, navn]) => h("th", { class: "hoyre" }, navn)))),
+        h("thead", {}, h("tr", {}, h("th", {}, "Konsert"), ...kolonner.map(([, navn]) => h("th", { class: "hoyre" }, navn)))),
         h("tbody", {}, ...b.perKonsert.map((x, i) => {
           const k = d.program[i];
           return h("tr", {}, h("td", {}, h("b", {}, k?.artist ?? `Konsert ${x.nr}`), h("div", { class: "liten svak" }, MAANEDER[k?.maaned] ?? "")),
-            ...endret.map(([key, , godt]) => celle(godt, a.perKonsert[i][key] ?? 0, x[key] ?? 0)));
+            ...kolonner.map(([key, , godt]) => celle(godt, a.perKonsert[i][key] ?? 0, x[key] ?? 0)));
         })),
         h("tfoot", {}, h("tr", {}, h("td", {}, h("b", {}, "Sum")),
-          ...endret.map(([key, , godt]) => h("td", { class: "hoyre" }, h("div", { class: "tall spor-verdi" }, h("b", {}, tall(sum(b.perKonsert, key)))), endring(sum(a.perKonsert, key), sum(b.perKonsert, key), godt))))))),
+          ...kolonner.map(([key, , godt]) => h("td", { class: "hoyre" }, h("div", { class: "tall spor-verdi" }, h("b", {}, tall(sum(b.perKonsert, key)))), lik ? null : endring(sum(a.perKonsert, key), sum(b.perKonsert, key), godt))))))),
     ];
   }
 
@@ -1457,6 +1475,7 @@ function renderSpor() {
   const T = Math.max(a.saldo.length, b.saldo.length);
   const ts = [...Array(T).keys()];
   const linjerEndret = LINJER.filter(([k]) => ts.some(t => Math.abs((b.linjer[k][t] ?? 0) - (a.linjer[k][t] ?? 0)) > 0.5));
+  const linjer = LINJER.filter(([k]) => P.linjer.includes(k) || linjerEndret.some(([e]) => e === k));
   const bunn = r => r.saldo.indexOf(Math.min(...r.saldo));
   const bunnA = bunn(a), bunnB = bunn(b);
   const mndNavn = t => (s.maanedsnavn?.[t] ?? MAANEDER[t] ?? "").toLowerCase();
@@ -1464,24 +1483,32 @@ function renderSpor() {
   const mndTabell = h("div", { class: "tabellramme" }, h("table", { class: "spor-tabell spor-mnd" },
     h("thead", {}, h("tr", {}, h("th", {}, "Kroner"), ...ts.map(t => h("th", { class: "hoyre" }, MAANEDER[t] ?? `M${t}`)))),
     h("tbody", {},
-      ...linjerEndret.map(([k, navn]) => h("tr", {}, h("td", {}, `Endring i ${navn.toLowerCase()}`),
-        ...ts.map(t => h("td", { class: "hoyre" }, endring(a.linjer[k][t] ?? 0, b.linjer[k][t] ?? 0, true))))),
-      h("tr", { class: "spor-saldo-foer" }, h("td", {}, "Saldo før"),
-        ...ts.map(t => h("td", { class: `hoyre tall${t === bunnA ? " spor-bunn" : ""}` }, tall(a.saldo[t])))),
-      h("tr", { class: "spor-saldo" }, h("td", {}, h("b", {}, "Saldo nå")),
+      ...linjer.map(([k, navn]) => h("tr", {}, h("td", {}, navn),
+        ...ts.map(t => h("td", { class: "hoyre" }, h("div", { class: "tall" }, tall(b.linjer[k][t] ?? 0)), lik ? null : endring(a.linjer[k][t] ?? 0, b.linjer[k][t] ?? 0, true))))),
+      !lik && kontantEndret ? h("tr", { class: "spor-saldo-foer" }, h("td", {}, "Saldo før"),
+        ...ts.map(t => h("td", { class: `hoyre tall${t === bunnA ? " spor-bunn" : ""}` }, tall(a.saldo[t])))) : null,
+      h("tr", { class: "spor-saldo" }, h("td", {}, h("b", {}, lik ? "Saldo" : "Saldo nå")),
         ...ts.map(t => h("td", { class: `hoyre tall${t === bunnB ? " spor-bunn" : ""}${b.saldo[t] < -(s.ramme ?? Infinity) ? " minus" : ""}` }, h("b", {}, tall(b.saldo[t]))))))));
-  const mndInnhold = kontantEndret ? [
-    h("p", { class: "spor-tekst" }, `Bunnen på kontoen er finansieringsbehovet: ${kr(a.behov)} i ${mndNavn(bunnA)} før, `,
-      h("b", {}, `${kr(b.behov)} i ${mndNavn(bunnB)} nå`), ` (${b.behov >= a.behov ? "+" : "−"}${kr(Math.abs(b.behov - a.behov))}).`,
-      bunnA !== bunnB ? " Bunnen har flyttet seg til en annen måned, fordi flere betalinger rekker å komme før pengene." : "",
-      s.ramme != null ? ` Rammen er ${kr(s.ramme)}.` : ""),
-    mndTabell,
-  ] : [h("p", { class: "spor-tekst" }, `Ingen betalinger endres. Saldoen er den samme hver måned, og bunnen er fortsatt ${kr(b.behov)} i ${mndNavn(bunnB)}.`)];
+  const rammeSetning = s.ramme != null ? ` Rammen er ${kr(s.ramme)}.` : "";
+  let mndInnhold;
+  if (lik) {
+    mndInnhold = [h("p", { class: "spor-tekst" }, linjer.length ? "" : "Forutsetningen påvirker ingen betalinger. ",
+      `Bunnen på kontoen er finansieringsbehovet: `, h("b", {}, `${kr(b.behov)} i ${mndNavn(bunnB)}`), `.${rammeSetning}`), mndTabell];
+  } else if (kontantEndret) {
+    mndInnhold = [
+      h("p", { class: "spor-tekst" }, `Bunnen på kontoen er finansieringsbehovet: ${kr(a.behov)} i ${mndNavn(bunnA)} før, `,
+        h("b", {}, `${kr(b.behov)} i ${mndNavn(bunnB)} nå`), ` (${b.behov >= a.behov ? "+" : "−"}${kr(Math.abs(b.behov - a.behov))}).`,
+        bunnA !== bunnB ? " Bunnen har flyttet seg til en annen måned, fordi flere betalinger rekker å komme før pengene." : "", rammeSetning),
+      mndTabell];
+  } else {
+    mndInnhold = [h("p", { class: "spor-tekst" }, `Ingen betalinger endres. Saldoen er den samme hver måned, og bunnen er fortsatt ${kr(b.behov)} i ${mndNavn(bunnB)}.`)];
+  }
 
   // 4. Resultatet for alle salene
   const nvVisSpor = r => (def.felt === "laanRente" && r.laan > 0 ? r.nvEtterRente : r.nv);
   const holder = (behov, ramme) => ramme == null || behov <= ramme;
   const jaNei = ok => h("span", { class: ok ? "pluss" : "minus" }, ok ? "ja" : "nei");
+  const foerLinje = (v0, v1, godt) => (lik ? null : h("div", { class: "liten svak tall" }, `før ${tall(v0)} `, endring(v0, v1, godt)));
   const resTabell = h("div", { class: "tabellramme" }, h("table", { class: "spor-tabell" },
     h("thead", {}, h("tr", {}, h("th", {}, "Valg"),
       h("th", { class: "hoyre" }, def.felt === "laanRente" ? "Nåverdi etter rente" : "Nåverdi"),
@@ -1493,41 +1520,50 @@ function renderSpor() {
       const okB = holder(x.etter.behov, sp.rammeEtter) && holder(x.behovLavEtter, sp.rammeEtter);
       return h("tr", { class: x.id === valgt.id ? "spor-valgt" : "", style: `--c: var(--${x.farge ?? "graa"})` },
         h("td", { class: "handling" }, h("span", { class: "prikk" }), x.type === "egen" ? "Egen plan" : `Alt i ${salNavn(x)}`),
-        h("td", { class: "hoyre" }, h("div", { class: "tall spor-verdi" }, kr(nvVisSpor(x.etter))), h("div", { class: "liten svak tall" }, `før ${tall(nvVisSpor(x.foer))} `, endring(nvVisSpor(x.foer), nvVisSpor(x.etter), true))),
-        h("td", { class: "hoyre" }, h("div", { class: `tall spor-verdi${holder(x.etter.behov, sp.rammeEtter) ? "" : " minus"}` }, kr(x.etter.behov)), h("div", { class: "liten svak tall" }, `før ${tall(x.foer.behov)} `, endring(x.foer.behov, x.etter.behov, false))),
-        h("td", { class: "hoyre" }, h("div", { class: `tall spor-verdi${holder(x.behovLavEtter, sp.rammeEtter) ? "" : " minus"}` }, kr(x.behovLavEtter)), h("div", { class: "liten svak tall" }, `før ${tall(x.behovLavFoer)} `, endring(x.behovLavFoer, x.behovLavEtter, false))),
+        h("td", { class: "hoyre" }, h("div", { class: "tall spor-verdi" }, kr(nvVisSpor(x.etter))), foerLinje(nvVisSpor(x.foer), nvVisSpor(x.etter), true)),
+        h("td", { class: "hoyre" }, h("div", { class: `tall spor-verdi${holder(x.etter.behov, sp.rammeEtter) ? "" : " minus"}` }, kr(x.etter.behov)), foerLinje(x.foer.behov, x.etter.behov, false)),
+        h("td", { class: "hoyre" }, h("div", { class: `tall spor-verdi${holder(x.behovLavEtter, sp.rammeEtter) ? "" : " minus"}` }, kr(x.behovLavEtter)), foerLinje(x.behovLavFoer, x.behovLavEtter, false)),
         h("td", { class: "hoyre" }, okA === okB ? jaNei(okB) : [jaNei(okA), " → ", jaNei(okB)]));
     }))));
 
-  // 5. Rådet
+  // 5. Rådet, med begge testene for lavere salg (Bjarte 30.11): Konsertplan (20 % under salget nå) og arbeidsboka (fast 80 %)
   const ramme = sp.rammeEtter;
   const rammeTekst = ramme == null ? "" : ` mot rammen på ${kr(ramme)}`;
-  const grunner = sp.saler.map(x => {
+  const grunnerFor = lavKey => sp.saler.filter(x => x.type === "sal").map(x => {
     if (ramme == null) return null;
     if (x.etter.behov > ramme) return `${x.kort ?? x.navn} trenger ${kr(x.etter.behov)} allerede nå${rammeTekst}.`;
-    if (x.behovLavEtter > ramme) return `${x.kort ?? x.navn} holder nå, men trenger ${kr(x.behovLavEtter)} ved 20 % lavere salg${rammeTekst}.`;
+    if (x[lavKey] > ramme) return `${x.kort ?? x.navn} holder nå, men trenger ${kr(x[lavKey])} ved lavere salg${rammeTekst}.`;
     return `${x.kort ?? x.navn} holder begge, med nåverdi ${kr(x.etter.nv)}.`;
   }).filter(Boolean);
-  const raadSetning = sp.valgFoer === sp.valgEtter
-    ? `Rådet består: ${valgNavn(sp.valgEtter)}.${sp.valgEtter !== "avstaa" ? " Den har fortsatt høyest nåverdi blant valgene som holder rammen både nå og ved 20 % lavere salg." : ""}`
-    : sp.valgEtter === "avstaa"
-      ? "Rådet snur til Avstå: ingen av salene holder rammen både nå og ved 20 % lavere salg."
-      : `Rådet snur til ${valgNavn(sp.valgEtter)}: den har nå høyest nåverdi blant valgene som holder rammen både nå og ved 20 % lavere salg.`;
+  const setning = (vf, ve) => (lik
+    ? (ve === "avstaa" ? "Rådet er Avstå: ingen av salene holder rammen både nå og ved lavere salg." : `Rådet er ${valgNavn(ve)}: høyest nåverdi blant valgene som holder rammen både nå og ved lavere salg.`)
+    : vf === ve
+      ? `Rådet består: ${valgNavn(ve)}.`
+      : ve === "avstaa" ? "Rådet snur til Avstå: ingen av salene holder rammen både nå og ved lavere salg."
+        : `Rådet snur til ${valgNavn(ve)}: høyest nåverdi blant valgene som holder rammen både nå og ved lavere salg.`);
+  const raadKort = (tittel, test, vf, ve, lavKey) => h("div", { class: "spor-raadkort" },
+    tittel ? h("p", { class: "spor-raadkort-tittel" }, tittel) : null,
+    h("p", { class: "liten svak" }, test),
+    h("div", { class: "spor-raad" }, lik || vf === ve ? valgChip(ve) : [valgChip(vf), h("span", { class: "spor-pil" }, "→"), valgChip(ve)]),
+    h("p", { class: "spor-tekst" }, h("b", {}, setning(vf, ve))),
+    h("ul", { class: "spor-grunner" }, ...grunnerFor(lavKey).map(g => h("li", {}, g))));
+  const likeTester = Math.abs(sp.lavEtter - LAVERE_SALG_ARBEIDSBOK) < 1e-9 && Math.abs(sp.lavFoer - LAVERE_SALG_ARBEIDSBOK) < 1e-9;
   const raadInnhold = [
-    h("div", { class: "spor-raad" }, valgChip(sp.valgFoer), h("span", { class: "spor-pil" }, "→"), valgChip(sp.valgEtter)),
-    h("p", { class: "spor-tekst" }, h("b", {}, raadSetning)),
-    h("ul", { class: "spor-grunner" }, ...grunner.map(g => h("li", {}, g))),
-    h("p", { class: "liten svak" }, "Regelen fra beslutningsnotatet: høyest nåverdi blant valgene som holder rammen både nå og ved 20 % lavere salg. Avstå gir 0 og holder alltid."),
+    h("p", { class: "spor-tekst" }, "Regelen fra beslutningsnotatet: høyest nåverdi blant valgene som holder rammen både nå og ved 20 % lavere salg. Avstå gir 0 og holder alltid."),
+    likeTester
+      ? raadKort(null, "Med salget nå på 100 % er de to måtene å teste lavere salg på like: 80 % av 2026, som i arbeidsboka.", sp.valgFoer, sp.valgEtter, "behovLavEtter")
+      : h("div", { class: "spor-raadkort-rad" },
+          raadKort("Konsertplan", `Lavere salg er 20 % under salget nå: ${pst(sp.lavEtter)} av 2026.`, sp.valgFoer, sp.valgEtter, "behovLavEtter"),
+          raadKort("Arbeidsboka", "Lavere salg står fast på 80 % av 2026 (Forutsetninger D14).", sp.valgFoerLav80, sp.valgEtterLav80, "behovLav80Etter")),
+    !likeTester && sp.valgEtter !== sp.valgEtterLav80
+      ? h("p", { class: "spor-merk" }, "De to testene gir forskjellig råd. Spørsmålet er hva «20 % lavere salg» betyr: 20 % under det vi nå tror, eller 20 % under 2026. Det er en vurdering, ikke et regnestykke.")
+      : null,
   ];
-  if (Math.abs(sp.lavEtter - LAVERE_SALG_ARBEIDSBOK) > 1e-9) {
-    raadInnhold.push(h("p", { class: "spor-merk" },
-      `Merk: Konsertplan tester 20 % under salget nå, altså ${pst(sp.lavEtter)} av 2026. I arbeidsboka står lav etterspørsel fast på 80 % (Forutsetninger D14). Med den testen gir regelen ${valgNavn(sp.valgEtterLav80)}.`));
-  }
 
-  el.replaceChildren(h("div", { class: "spor-flate", role: "dialog", "aria-modal": "true", "aria-label": "Spor endringen" },
+  el.replaceChildren(h("div", { class: "spor-flate", role: "dialog", "aria-modal": "true", "aria-label": lik ? "Løypa til rådet" : "Spor endringen" },
     hode,
     h("div", { class: "spor-kjede" },
-      steg(1, "Forutsetningen", h("p", { class: "spor-tekst" }, `${def.navn} går fra ${def.vis(sp.fra)} i casen til ${def.vis(sp.til)}.`), h("p", { class: "spor-tekst svak" }, SPOR_HVORFOR[def.felt] ?? ""), h("p", { class: andre.length ? "spor-merk" : "liten svak" }, andreTekst)),
+      steg(1, "Forutsetningen", h("p", { class: "spor-tekst" }, lik ? `${def.navn} står på ${def.vis(sp.til)}, som i casen. Endre verdien under Forutsetninger for å se hva som skjer.` : `${def.navn} går fra ${def.vis(sp.fra)} i casen til ${def.vis(sp.til)}.`), h("p", { class: "spor-tekst svak" }, SPOR_HVORFOR[def.felt] ?? ""), h("p", { class: andre.length ? "spor-merk" : "liten svak" }, andreTekst)),
       steg(2, "Hver konsert", ...konsertInnhold),
       steg(3, "Måned for måned", ...mndInnhold),
       steg(4, "Resultatet for hver sal", resTabell),
@@ -1546,10 +1582,11 @@ function renderForutsetninger(main) {
       h("input", { id: `f-${felt}`, type: "number", step: o.step, min: o.min, value: vis(s[felt] ?? 0), onchange: e => { const v = Math.max(o.min ?? -Infinity, Number(e.target.value) || 0); s[felt] = o.pst ? v / 100 : v; oppdater(); } }),
       h("span", { class: "svak" }, enhet),
       fork("span", "liten svak", kilde),
-      s[felt] !== basis ? h("div", { class: "rad-knapper" },
-        h("button", { type: "button", class: "spor-knapp", onclick: () => aapneSpor(felt) }, "Spor endringen"),
-        h("button", { type: "button", class: "stille liten", onclick: () => { s[felt] = basis; oppdater(); } }, `Tilbake til casen (${vis(basis)} ${enhet})`))
-        : h("span", { class: "liten svak" }, "Som i casen"));
+      h("div", { class: "rad-knapper" },
+        s[felt] !== basis ? h("button", { type: "button", class: "spor-knapp", onclick: () => aapneSpor(felt) }, "Spor endringen")
+          : h("button", { type: "button", class: "spor-knapp lys", onclick: () => aapneSpor(felt) }, "Se løypa"),
+        s[felt] !== basis ? h("button", { type: "button", class: "stille liten", onclick: () => { s[felt] = basis; oppdater(); } }, `Tilbake til casen (${vis(basis)} ${enhet})`)
+          : h("span", { class: "liten svak" }, "Som i casen")));
   };
   for (const f of FELT_SESONG) boks.append(radFor(f));
   boks.append(h("div", { class: "rad" },
@@ -1558,10 +1595,11 @@ function renderForutsetninger(main) {
       h("option", { value: "aar", selected: s.konvensjon !== "maaned" }, "(1 + r)^(t/12)"),
       h("option", { value: "maaned", selected: s.konvensjon === "maaned" }, "(1 + r/12)^t")),
     h("span"), fork("span", "liten svak", "Arbeidsboka bruker (1 + r)^(t/12). Den andre gir litt lavere nåverdi"),
-    s.konvensjon !== "aar" ? h("div", { class: "rad-knapper" },
-      h("button", { type: "button", class: "spor-knapp", onclick: () => aapneSpor("konvensjon") }, "Spor endringen"),
-      h("button", { type: "button", class: "stille liten", onclick: () => { s.konvensjon = "aar"; oppdater(); } }, "Tilbake til casen"))
-      : h("span", { class: "liten svak" }, "Som i casen")));
+    h("div", { class: "rad-knapper" },
+      s.konvensjon !== "aar" ? h("button", { type: "button", class: "spor-knapp", onclick: () => aapneSpor("konvensjon") }, "Spor endringen")
+        : h("button", { type: "button", class: "spor-knapp lys", onclick: () => aapneSpor("konvensjon") }, "Se løypa"),
+      s.konvensjon !== "aar" ? h("button", { type: "button", class: "stille liten", onclick: () => { s.konvensjon = "aar"; oppdater(); } }, "Tilbake til casen")
+        : h("span", { class: "liten svak" }, "Som i casen"))));
   main.append(h("section", { class: "seksjon", id: "sesongen", "data-meny": "Forutsetningene" },
     h("h2", {}, "Forutsetningene for sesongen"),
     fork("p", "ingress", "Tallene fra Majas e-post og vedleggene. Alt kan endres, og alt kan settes tilbake. Faste 2026-kroner, før skatt og finansiering."),

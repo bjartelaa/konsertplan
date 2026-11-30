@@ -442,7 +442,8 @@ export function lokaleeffektGrense(sesong, saler, program, salId, motId) {
  *   saler       for hver sal: foer og etter (hele beregnPlan), og nåverdi og behov ved 20 % lavere salg
  *   valgFoer    det regelen valgte med verdien i casen, valgEtter med verdien nå (id)
  *   lavFoer     etterspørselsfaktoren regelen tester ved 20 % lavere salg, før og nå
- *   valgEtterLav80  valget nå når lavere salg testes ved 80 % av 2026, som i arbeidsboka (D14)
+ *   valgFoerLav80, valgEtterLav80  valget når lavere salg testes fast ved 80 % av 2026, som i arbeidsboka (D14).
+ *                  Saler har også behovLav80Foer og behovLav80Etter
  */
 export function sporEndring(sesong, saler, program, felt, fraVerdi) {
   const foer = { ...sesong, [felt]: fraVerdi };
@@ -450,12 +451,14 @@ export function sporEndring(sesong, saler, program, felt, fraVerdi) {
   const hd = handlinger(sesong, saler, program);
   const ut = hd.filter(x => x.type !== "avstaa").map(x => {   // salene, og egen plan når programmet blander
     const a = x.hent(foer), b = x.hent(sesong), al = x.hent(lavAv(foer)), bl = x.hent(lavAv(sesong));
+    const lav80 = v => x.hent({ ...v, etterspoerselsfaktor: LAVERE_SALG }).behov;   // som arbeidsboka D14
     return { id: x.id, navn: x.navn, kort: x.kort, farge: x.farge, type: x.type, foer: a, etter: b,
-             nvLavFoer: al.nv, nvLavEtter: bl.nv, behovLavFoer: al.behov, behovLavEtter: bl.behov };
+             nvLavFoer: al.nv, nvLavEtter: bl.nv, behovLavFoer: al.behov, behovLavEtter: bl.behov,
+             behovLav80Foer: lav80(foer), behovLav80Etter: lav80(sesong) };
   });
   return { felt, fra: fraVerdi, til: sesong[felt], rammeFoer: foer.ramme, rammeEtter: sesong.ramme,
            lavFoer: lavAv(foer).etterspoerselsfaktor, lavEtter: lavAv(sesong).etterspoerselsfaktor,
            saler: ut, valgFoer: notatValg(foer, hd)?.id ?? null, valgEtter: notatValg(sesong, hd)?.id ?? null,
            // Som i arbeidsboka, der lav etterspørsel står fast på 80 % av 2026 (Forutsetninger D14)
-           valgEtterLav80: notatValg(sesong, hd, LAVERE_SALG)?.id ?? null };
+           valgFoerLav80: notatValg(foer, hd, LAVERE_SALG)?.id ?? null, valgEtterLav80: notatValg(sesong, hd, LAVERE_SALG)?.id ?? null };
 }

@@ -47,6 +47,9 @@ test("salg 90 %: tallene som i arbeidsboka, og testen ved 20 % lavere salg flytt
   // Konsertplan tester 20 % under verdien nå. Arbeidsboka har lav etterspørsel fast på 80 % (D14), og der står C
   assert.equal(sp.valgEtter, "avstaa");
   assert.equal(sp.valgEtterLav80, "C");
+  assert.equal(sp.valgFoerLav80, "C");
+  // Med arbeidsbokas test er lavere salg alltid 80 % av 2026, så C trenger 240 361 der uansett salget nå
+  assert.equal(r0(sal(sp, "C").behovLav80Etter), 240361);
 });
 
 test("to endringer: «før» er verdien i casen for feltet som spores, med resten som nå", () => {
@@ -59,4 +62,13 @@ test("to endringer: «før» er verdien i casen for feltet som spores, med reste
   assert.equal(r0(C.foer.nv), 92272);
   assert.equal(r0(C.foer.behov), 225026);
   assert.ok(C.etter.nv < C.foer.nv);
+});
+
+test("uendret forutsetning: før og nå er like, og rådet er C med begge testene", () => {
+  const d = standardSesong();
+  const sp = sporEndring(d.sesong, d.saler, d.program, "pakke", 60000);
+  assert.equal(sp.fra, sp.til);
+  assert.equal(r0(sal(sp, "C").etter.nv), 173787);
+  assert.equal(r0(sal(sp, "C").behovLav80Etter), 240361);
+  assert.deepEqual([sp.valgFoer, sp.valgEtter, sp.valgFoerLav80, sp.valgEtterLav80], ["C", "C", "C", "C"]);
 });
