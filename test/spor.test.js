@@ -48,3 +48,15 @@ test("salg 90 %: tallene som i arbeidsboka, og testen ved 20 % lavere salg flytt
   assert.equal(sp.valgEtter, "avstaa");
   assert.equal(sp.valgEtterLav80, "C");
 });
+
+test("to endringer: «før» er verdien i casen for feltet som spores, med resten som nå", () => {
+  const d = standardSesong();
+  d.sesong.etterspoerselsfaktor = 0.9;
+  d.sesong.pakke = 63000;
+  const sp = sporEndring(d.sesong, d.saler, d.program, "pakke", 60000);
+  const C = sal(sp, "C");
+  // Før = 90 % salg og pakke 60 000, altså ikke casen (173 787)
+  assert.equal(r0(C.foer.nv), 92272);
+  assert.equal(r0(C.foer.behov), 225026);
+  assert.ok(C.etter.nv < C.foer.nv);
+});

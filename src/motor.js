@@ -448,9 +448,9 @@ export function sporEndring(sesong, saler, program, felt, fraVerdi) {
   const foer = { ...sesong, [felt]: fraVerdi };
   const lavAv = s => ({ ...s, etterspoerselsfaktor: (s.etterspoerselsfaktor ?? 1) * LAVERE_SALG });
   const hd = handlinger(sesong, saler, program);
-  const ut = hd.filter(x => x.type === "sal").map(x => {
+  const ut = hd.filter(x => x.type !== "avstaa").map(x => {   // salene, og egen plan når programmet blander
     const a = x.hent(foer), b = x.hent(sesong), al = x.hent(lavAv(foer)), bl = x.hent(lavAv(sesong));
-    return { id: x.id, navn: x.navn, kort: x.kort, farge: x.farge, foer: a, etter: b,
+    return { id: x.id, navn: x.navn, kort: x.kort, farge: x.farge, type: x.type, foer: a, etter: b,
              nvLavFoer: al.nv, nvLavEtter: bl.nv, behovLavFoer: al.behov, behovLavEtter: bl.behov };
   });
   return { felt, fra: fraVerdi, til: sesong[felt], rammeFoer: foer.ramme, rammeEtter: sesong.ramme,

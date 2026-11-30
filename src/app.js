@@ -1393,6 +1393,13 @@ function renderSpor() {
   }
   const valgt = sp.saler.find(x => x.id === state.sporSal);
   const lik = sp.fra === sp.til;
+  // Andre forutsetninger som også avviker fra casen. De står som nå både før og etter, så «før» er ikke alltid casen
+  const andre = [...FELT_SESONG, ...FELT_UTENFOR].map(f => f[0]).concat("konvensjon")
+    .filter(f => f !== def.felt && (s[f] ?? 0) !== (SESONG_2027[f] ?? 0))
+    .map(f => { const dd = sporDef(f); return `${dd.navn.toLowerCase()} ${dd.vis(s[f])}`; });
+  if (d.saler.some(x => (x.lokaleeffekt ?? 1) !== 1)) andre.push("lokaleeffekt i en sal");
+  if (d.program.some(k => k.pakkeAvvik)) andre.push("pakke per konsert");
+  const andreTekst = andre.length ? `Før betyr verdien i casen for denne forutsetningen, med resten som nå. Også endret fra casen: ${andre.join(", ")}.` : "Alt annet er som i casen, så «før» er casen.";
 
   if (!el) {
     el = h("div", { id: "spor-panel", class: "spor-bakgrunn", onclick: e => { if (e.target === el) lukkSpor(); } });
@@ -1408,7 +1415,7 @@ function renderSpor() {
       h("h2", {}, def.navn, ": ", h("span", { class: "tall" }, def.vis(sp.fra)), " → ", h("span", { class: "tall spor-ny" }, def.vis(sp.til)))),
     h("div", { class: "spor-hode-hoyre" },
       h("div", { class: "chips", role: "group", "aria-label": "Sal som vises steg for steg" },
-        ...sp.saler.map(x => h("button", { type: "button", class: "chip", "aria-pressed": String(x.id === valgt.id), onclick: () => { state.sporSal = x.id; renderSpor(); } }, `Alt i ${x.kort ?? x.navn}`))),
+        ...sp.saler.map(x => h("button", { type: "button", class: "chip", "aria-pressed": String(x.id === valgt.id), onclick: () => { state.sporSal = x.id; renderSpor(); } }, x.type === "egen" ? "Egen plan" : `Alt i ${x.kort ?? x.navn}`))),
       h("button", { type: "button", class: "spor-lukk", onclick: lukkSpor, "aria-label": "Lukk" }, "Lukk ✕")));
 
   if (lik) {
@@ -1432,7 +1439,7 @@ function renderSpor() {
   } else {
     const celle = (godt, v0, v1) => h("td", { class: "hoyre" }, h("div", { class: "tall spor-verdi" }, tall(v1)), endring(v0, v1, godt));
     konsertInnhold = [
-      h("p", { class: "spor-tekst" }, `Alt i ${salNavn(valgt)}. Hver celle viser tallet nå og endringen fra casen.${valgt.id === "B" ? " Den faste leien i B betales for sesongen, ikke per konsert, og står under måned for måned." : ""}`),
+      h("p", { class: "spor-tekst" }, `${valgt.type === "egen" ? "Egen plan, salen konsert for konsert" : `Alt i ${salNavn(valgt)}`}. Hver celle viser tallet nå og endringen fra før.${valgt.id === "B" ? " Den faste leien i B betales for sesongen, ikke per konsert, og står under måned for måned." : ""}`),
       h("div", { class: "tabellramme" }, h("table", { class: "spor-tabell" },
         h("thead", {}, h("tr", {}, h("th", {}, "Konsert"), ...endret.map(([, navn]) => h("th", { class: "hoyre" }, navn)))),
         h("tbody", {}, ...b.perKonsert.map((x, i) => {
@@ -1459,12 +1466,12 @@ function renderSpor() {
     h("tbody", {},
       ...linjerEndret.map(([k, navn]) => h("tr", {}, h("td", {}, `Endring i ${navn.toLowerCase()}`),
         ...ts.map(t => h("td", { class: "hoyre" }, endring(a.linjer[k][t] ?? 0, b.linjer[k][t] ?? 0, true))))),
-      h("tr", { class: "spor-saldo-foer" }, h("td", {}, "Saldo i casen"),
+      h("tr", { class: "spor-saldo-foer" }, h("td", {}, "Saldo før"),
         ...ts.map(t => h("td", { class: `hoyre tall${t === bunnA ? " spor-bunn" : ""}` }, tall(a.saldo[t])))),
       h("tr", { class: "spor-saldo" }, h("td", {}, h("b", {}, "Saldo nå")),
         ...ts.map(t => h("td", { class: `hoyre tall${t === bunnB ? " spor-bunn" : ""}${b.saldo[t] < -(s.ramme ?? Infinity) ? " minus" : ""}` }, h("b", {}, tall(b.saldo[t]))))))));
   const mndInnhold = kontantEndret ? [
-    h("p", { class: "spor-tekst" }, `Bunnen på kontoen er finansieringsbehovet: ${kr(a.behov)} i ${mndNavn(bunnA)} i casen, `,
+    h("p", { class: "spor-tekst" }, `Bunnen på kontoen er finansieringsbehovet: ${kr(a.behov)} i ${mndNavn(bunnA)} før, `,
       h("b", {}, `${kr(b.behov)} i ${mndNavn(bunnB)} nå`), ` (${b.behov >= a.behov ? "+" : "−"}${kr(Math.abs(b.behov - a.behov))}).`,
       bunnA !== bunnB ? " Bunnen har flyttet seg til en annen måned, fordi flere betalinger rekker å komme før pengene." : "",
       s.ramme != null ? ` Rammen er ${kr(s.ramme)}.` : ""),
@@ -1476,7 +1483,7 @@ function renderSpor() {
   const holder = (behov, ramme) => ramme == null || behov <= ramme;
   const jaNei = ok => h("span", { class: ok ? "pluss" : "minus" }, ok ? "ja" : "nei");
   const resTabell = h("div", { class: "tabellramme" }, h("table", { class: "spor-tabell" },
-    h("thead", {}, h("tr", {}, h("th", {}, "Alt i"),
+    h("thead", {}, h("tr", {}, h("th", {}, "Valg"),
       h("th", { class: "hoyre" }, def.felt === "laanRente" ? "Nåverdi etter rente" : "Nåverdi"),
       h("th", { class: "hoyre" }, "Finansieringsbehov"),
       h("th", { class: "hoyre" }, `Behov ved 20 % lavere salg`, h("div", { class: "liten svak" }, Math.abs(sp.lavFoer - sp.lavEtter) > 1e-9 ? `${pst(sp.lavFoer)} → ${pst(sp.lavEtter)} av 2026` : `${pst(sp.lavEtter)} av 2026`)),
@@ -1485,10 +1492,10 @@ function renderSpor() {
       const okA = holder(x.foer.behov, sp.rammeFoer) && holder(x.behovLavFoer, sp.rammeFoer);
       const okB = holder(x.etter.behov, sp.rammeEtter) && holder(x.behovLavEtter, sp.rammeEtter);
       return h("tr", { class: x.id === valgt.id ? "spor-valgt" : "", style: `--c: var(--${x.farge ?? "graa"})` },
-        h("td", { class: "handling" }, h("span", { class: "prikk" }), salNavn(x)),
-        h("td", { class: "hoyre" }, h("div", { class: "tall spor-verdi" }, kr(nvVisSpor(x.etter))), h("div", { class: "liten svak tall" }, `casen ${tall(nvVisSpor(x.foer))} `, endring(nvVisSpor(x.foer), nvVisSpor(x.etter), true))),
-        h("td", { class: "hoyre" }, h("div", { class: `tall spor-verdi${holder(x.etter.behov, sp.rammeEtter) ? "" : " minus"}` }, kr(x.etter.behov)), h("div", { class: "liten svak tall" }, `casen ${tall(x.foer.behov)} `, endring(x.foer.behov, x.etter.behov, false))),
-        h("td", { class: "hoyre" }, h("div", { class: `tall spor-verdi${holder(x.behovLavEtter, sp.rammeEtter) ? "" : " minus"}` }, kr(x.behovLavEtter)), h("div", { class: "liten svak tall" }, `casen ${tall(x.behovLavFoer)} `, endring(x.behovLavFoer, x.behovLavEtter, false))),
+        h("td", { class: "handling" }, h("span", { class: "prikk" }), x.type === "egen" ? "Egen plan" : `Alt i ${salNavn(x)}`),
+        h("td", { class: "hoyre" }, h("div", { class: "tall spor-verdi" }, kr(nvVisSpor(x.etter))), h("div", { class: "liten svak tall" }, `før ${tall(nvVisSpor(x.foer))} `, endring(nvVisSpor(x.foer), nvVisSpor(x.etter), true))),
+        h("td", { class: "hoyre" }, h("div", { class: `tall spor-verdi${holder(x.etter.behov, sp.rammeEtter) ? "" : " minus"}` }, kr(x.etter.behov)), h("div", { class: "liten svak tall" }, `før ${tall(x.foer.behov)} `, endring(x.foer.behov, x.etter.behov, false))),
+        h("td", { class: "hoyre" }, h("div", { class: `tall spor-verdi${holder(x.behovLavEtter, sp.rammeEtter) ? "" : " minus"}` }, kr(x.behovLavEtter)), h("div", { class: "liten svak tall" }, `før ${tall(x.behovLavFoer)} `, endring(x.behovLavFoer, x.behovLavEtter, false))),
         h("td", { class: "hoyre" }, okA === okB ? jaNei(okB) : [jaNei(okA), " → ", jaNei(okB)]));
     }))));
 
@@ -1512,7 +1519,7 @@ function renderSpor() {
     h("ul", { class: "spor-grunner" }, ...grunner.map(g => h("li", {}, g))),
     h("p", { class: "liten svak" }, "Regelen fra beslutningsnotatet: høyest nåverdi blant valgene som holder rammen både nå og ved 20 % lavere salg. Avstå gir 0 og holder alltid."),
   ];
-  if (def.felt === "etterspoerselsfaktor" && Math.abs(sp.lavEtter - LAVERE_SALG_ARBEIDSBOK) > 1e-9) {
+  if (Math.abs(sp.lavEtter - LAVERE_SALG_ARBEIDSBOK) > 1e-9) {
     raadInnhold.push(h("p", { class: "spor-merk" },
       `Merk: Konsertplan tester 20 % under salget nå, altså ${pst(sp.lavEtter)} av 2026. I arbeidsboka står lav etterspørsel fast på 80 % (Forutsetninger D14). Med den testen gir regelen ${valgNavn(sp.valgEtterLav80)}.`));
   }
@@ -1520,7 +1527,7 @@ function renderSpor() {
   el.replaceChildren(h("div", { class: "spor-flate", role: "dialog", "aria-modal": "true", "aria-label": "Spor endringen" },
     hode,
     h("div", { class: "spor-kjede" },
-      steg(1, "Forutsetningen", h("p", { class: "spor-tekst" }, `${def.navn} går fra ${def.vis(sp.fra)} i casen til ${def.vis(sp.til)}.`), h("p", { class: "spor-tekst svak" }, SPOR_HVORFOR[def.felt] ?? "")),
+      steg(1, "Forutsetningen", h("p", { class: "spor-tekst" }, `${def.navn} går fra ${def.vis(sp.fra)} i casen til ${def.vis(sp.til)}.`), h("p", { class: "spor-tekst svak" }, SPOR_HVORFOR[def.felt] ?? ""), h("p", { class: andre.length ? "spor-merk" : "liten svak" }, andreTekst)),
       steg(2, "Hver konsert", ...konsertInnhold),
       steg(3, "Måned for måned", ...mndInnhold),
       steg(4, "Resultatet for hver sal", resTabell),
