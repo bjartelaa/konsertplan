@@ -904,7 +904,8 @@ body.fane-raadet .kontrollrad { margin: 18px 0 16px; }
 /* Grensene forklart */
 .grense-forklaring { max-width: 80ch; display: grid; gap: 8px; margin: 4px 0 14px; font-size: 15px; }
 /* Lånemodulen */
-.laanmodul .ingress.synlig { max-width: 80ch; color: var(--blekk-svak); margin-bottom: 14px; }
+.laanmodul .laan-fot { margin-top: 8px; }
+.laanmodul .ingress { max-width: 80ch; color: var(--blekk-svak); margin-bottom: 14px; }
 .laan-styring { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; margin-bottom: 16px; }
 .laan-styring .felt { display: grid; gap: 4px; font-size: 14px; }
 .laan-styring .felt > span { color: var(--blekk-svak); }
