@@ -351,17 +351,24 @@ function beslutningsregler(sesong, saler, program) {
 
 /* ---------- Rådet for Maja ----------
  * Regelen i beslutningsnotatet (levert 29.10.2026): høyest nåverdi blant handlingene som holder rammen både med
- * verdiene nå og ved 20 % lavere salg. Salget kan ikke rettes opp etter signering, så regelen tester det. Pakkeprisen
+ * verdiene nå og i scenarioet Lav etterspørsel (80 % av 2026, arbeidsboka Forutsetninger D14). Testen står fast på
+ * 80 % av 2026 uansett hva etterspørselen står på (Bjarte 30.11.2026), og bare etterspørselen byttes ut: pakken og
+ * resten er som nå. Står salget nå på 80 % eller lavere, er testen lik salget nå. Salget kan ikke rettes opp etter
+ * signering, så regelen tester det. Pakkeprisen
  * kjenner Maja før hun signerer, så den er et vilkår og ikke en del av regelen. Med verdiene i casen gir regelen C,
  * som i notatet. Regel 1 til 3 over er arbeidsbokas regler, og notatets regel ligger mellom regel 1 og 2.
  */
-const LAVERE_SALG = 0.8; // «20 % lavere salg» i notatet
+const LAVERE_SALG = 0.8; // Lav etterspørsel i notatet og arbeidsboka (D14): 80 % av 2026
+
+/** Sesongen i testen for lav etterspørsel: etterspørselen på 80 % av 2026, eller salget nå hvis det er lavere. */
+function lavSesong(sesong) {
+  return { ...sesong, etterspoerselsfaktor: Math.min(sesong.etterspoerselsfaktor ?? 1, LAVERE_SALG) };
+}
 
 /** Handlingen regelen velger med en gitt sesong. hd er handlinger(...), som ikke avhenger av sesongen. */
-function notatValg(sesong, hd, lavFast = null) {
+function notatValg(sesong, hd) {
   const ramme = sesong.ramme;
-  // lavFast: test lavere salg ved en fast etterspørselsfaktor (arbeidsboka D14 = 80 %) i stedet for 20 % under verdien nå
-  const lav = { ...sesong, etterspoerselsfaktor: lavFast ?? (sesong.etterspoerselsfaktor ?? 1) * LAVERE_SALG };
+  const lav = lavSesong(sesong);
   const holder = r => ramme == null || r.behov <= ramme;
   let best = null;
   for (const x of hd) {
@@ -374,9 +381,9 @@ function notatValg(sesong, hd, lavFast = null) {
 
 /**
  * Rådet med verdiene nå, og det som snur det. Returnerer:
- *   valg          handlingen regelen velger, med tallene nå og ved 20 % lavere salg
+ *   valg          handlingen regelen velger, med tallene nå og ved lav etterspørsel (lavSesong)
  *   alle          alle handlingene med de samme tallene, tapte billetter (salen er full) og leie før første konsert
- *   grense        salgs- og pakkegrensene for valget (som grenser()), og pakkeLav: pakkegrensen ved 20 % lavere salg
+ *   grense        salgs- og pakkegrensene for valget (som grenser()), og pakkeLav: pakkegrensen ved lav etterspørsel
  *   snu           punktene der regelen velger noe annet: ramme (mer startfinansiering), bar (kr mer per gjest til
  *                 Sceneskift) og uforutsett (kr mer per konsert). { verdi, status, til } som finnGrense, til er det nye valget
  *   barPer10      hvor mye nåverdien for valget øker med 10 kr mer per gjest til Sceneskift
@@ -384,7 +391,7 @@ function notatValg(sesong, hd, lavFast = null) {
 function raadet(sesong, saler, program) {
   const hd = handlinger(sesong, saler, program);
   const ramme = sesong.ramme;
-  const lav = { ...sesong, etterspoerselsfaktor: (sesong.etterspoerselsfaktor ?? 1) * LAVERE_SALG };
+  const lav = lavSesong(sesong);
   const holder = r => ramme == null || r.behov <= ramme;
   const alle = hd.map(x => {
     const naa = x.hent(sesong), l = x.hent(lav);
@@ -424,7 +431,7 @@ function raadet(sesong, saler, program) {
   };
   if (snu.ramme?.status === "grense") snu.ramme.verdi += ramme; // som beløp, ikke som tillegg
   const barPer10 = valg.type === "avstaa" ? 0 : v.hd.hent({ ...sesong, barPerGjest: barNaa + 10, barAndel: 1 }).nv - valg.nv;
-  return { regel: "Høyest verdi blant valgene som holder rammen både nå og ved 20 % lavere salg", ramme,
+  return { regel: "Høyest verdi blant valgene som holder rammen både nå og ved lav etterspørsel (80 % av 2026)", ramme,
            lavFaktor: lav.etterspoerselsfaktor, valg, alle, grense, snu, barPer10 };
 }
 
@@ -444,28 +451,22 @@ function lokaleeffektGrense(sesong, saler, program, salId, motId) {
  * Hele kjeden fra én forutsetning til rådet: samme regnestykke med verdien i casen (fraVerdi) og verdien nå.
  * Brukes av knappen «Spor endringen» i Forutsetninger, til å vise sensor hva en endret forutsetning gjør.
  * Ingen nye regler: alt kommer fra beregnAltI og regelen i notatValg.
- *   saler       for hver sal: foer og etter (hele beregnPlan), og nåverdi og behov ved 20 % lavere salg
+ *   saler       for hver sal: foer og etter (hele beregnPlan), og nåverdi og behov ved lav etterspørsel
  *   valgFoer    det regelen valgte med verdien i casen, valgEtter med verdien nå (id)
- *   lavFoer     etterspørselsfaktoren regelen tester ved 20 % lavere salg, før og nå
- *   valgFoerLav80, valgEtterLav80  valget når lavere salg testes fast ved 80 % av 2026, som i arbeidsboka (D14).
- *                  Saler har også behovLav80Foer og behovLav80Etter
+ *   lavFoer     etterspørselsfaktoren regelen tester ved lav etterspørsel, før og nå (80 %, eller salget hvis lavere)
  */
 function sporEndring(sesong, saler, program, felt, fraVerdi) {
   const foer = { ...sesong, [felt]: fraVerdi };
-  const lavAv = s => ({ ...s, etterspoerselsfaktor: (s.etterspoerselsfaktor ?? 1) * LAVERE_SALG });
+  const lavAv = lavSesong;
   const hd = handlinger(sesong, saler, program);
   const ut = hd.filter(x => x.type !== "avstaa").map(x => {   // salene, og egen plan når programmet blander
     const a = x.hent(foer), b = x.hent(sesong), al = x.hent(lavAv(foer)), bl = x.hent(lavAv(sesong));
-    const lav80 = v => x.hent({ ...v, etterspoerselsfaktor: LAVERE_SALG }).behov;   // som arbeidsboka D14
     return { id: x.id, navn: x.navn, kort: x.kort, farge: x.farge, type: x.type, foer: a, etter: b,
-             nvLavFoer: al.nv, nvLavEtter: bl.nv, behovLavFoer: al.behov, behovLavEtter: bl.behov,
-             behovLav80Foer: lav80(foer), behovLav80Etter: lav80(sesong) };
+             nvLavFoer: al.nv, nvLavEtter: bl.nv, behovLavFoer: al.behov, behovLavEtter: bl.behov };
   });
   return { felt, fra: fraVerdi, til: sesong[felt], rammeFoer: foer.ramme, rammeEtter: sesong.ramme,
            lavFoer: lavAv(foer).etterspoerselsfaktor, lavEtter: lavAv(sesong).etterspoerselsfaktor,
-           saler: ut, valgFoer: notatValg(foer, hd)?.id ?? null, valgEtter: notatValg(sesong, hd)?.id ?? null,
-           // Som i arbeidsboka, der lav etterspørsel står fast på 80 % av 2026 (Forutsetninger D14)
-           valgFoerLav80: notatValg(foer, hd, LAVERE_SALG)?.id ?? null, valgEtterLav80: notatValg(sesong, hd, LAVERE_SALG)?.id ?? null };
+           saler: ut, valgFoer: notatValg(foer, hd)?.id ?? null, valgEtter: notatValg(sesong, hd)?.id ?? null };
 }
 
 
@@ -1014,7 +1015,7 @@ function tilstand(data) {
     raadet: {
       valg: valg.type === "avstaa" ? "Avstå" : navnFor(valg),
       regel: R.regel,
-      salg_ved_20_prosent_lavere_i_prosent_av_2026: prosent1(R.lavFaktor),
+      salg_ved_lav_etterspoersel_i_prosent_av_2026: prosent1(R.lavFaktor),
     },
     valgene: R.alle.map(x => ({
       navn: navnFor(x),
@@ -1024,9 +1025,9 @@ function tilstand(data) {
       holder_rammen_naa: x.holderNaa,
       over_rammen_med_kr: ramme != null && x.behov > ramme ? kroner(x.behov - ramme) : 0,
       under_rammen_med_kr: ramme != null && x.behov <= ramme ? kroner(ramme - x.behov) : null,
-      verdi_ved_20_prosent_lavere_salg_kr: kroner(x.nvLav),
-      maa_ha_klart_ved_20_prosent_lavere_salg_kr: kroner(x.behovLav),
-      holder_rammen_ved_20_prosent_lavere_salg: x.holderLav,
+      verdi_ved_lav_etterspoersel_kr: kroner(x.nvLav),
+      maa_ha_klart_ved_lav_etterspoersel_kr: kroner(x.behovLav),
+      holder_rammen_ved_lav_etterspoersel: x.holderLav,
       verdi_mot_raadet_kr_positiv_er_mer: x.id === valg.id ? 0 : kroner(x.nv - valg.nv),
       leie_foer_foerste_konsert_kr: kroner(x.leieFoerStart),
       fulle_konserter: x.fulleKonserter,
@@ -1041,7 +1042,7 @@ function tilstand(data) {
       salget_der_valget_taper_penger: chatGrense(g?.nvNegativUnder, "salg"),
       salget_der_rammen_ryker: chatGrense(g?.overRammenUnder, "salg"),
       pakken_der_rammen_ryker: chatGrense(g?.pakkeOverRammen, "kr"),
-      pakken_der_rammen_ryker_ved_20_prosent_lavere_salg_kr: g?.pakkeLav?.status === "grense" ? kroner(g.pakkeLav.verdi) : chatGrense(g?.pakkeLav, "kr"),
+      pakken_der_rammen_ryker_ved_lav_etterspoersel_kr: g?.pakkeLav?.status === "grense" ? kroner(g.pakkeLav.verdi) : chatGrense(g?.pakkeLav, "kr"),
       startfinansiering_som_gir_annet_raad: snuTil(R.snu.ramme),
       bar_kr_per_gjest_til_sceneskift_som_gir_annet_raad: snuTil(R.snu.bar),
       uforutsette_kostnader_per_konsert_som_gir_annet_raad: snuTil(R.snu.uforutsett),
@@ -1197,7 +1198,7 @@ function utdrag(t) {
   return {
     raadet: t.raadet.valg,
     valgene: t.valgene.map(v => ({ navn: v.navn, verdi_for_sceneskift_kr: v.verdi_for_sceneskift_kr, maa_ha_klart_kr: v.maa_ha_klart_kr,
-                                   holder_rammen_naa: v.holder_rammen_naa, holder_rammen_ved_20_prosent_lavere_salg: v.holder_rammen_ved_20_prosent_lavere_salg })),
+                                   holder_rammen_naa: v.holder_rammen_naa, holder_rammen_ved_lav_etterspoersel: v.holder_rammen_ved_lav_etterspoersel })),
   };
 }
 
@@ -1249,7 +1250,7 @@ Slik jobber du:
 - Svar kort: to til fem setninger, eller noen få korte punkter med «- » foran. Svaret først, så hvorfor.
 - Skriv på Majas språk, på norsk bokmål. Hun er arrangør, ikke økonom. Si «verdi for Sceneskift» (i dagens kroner) i stedet for nåverdi, og «det dere må ha klart» eller «startfinansieringen dere trenger» i stedet for finansieringsbehov. Forklar ordene bare hvis hun spør.
 - Skriv beløp som «173 787 kr» og prosent som «79,8 %». Ingen markdown: ingen stjerner, overskrifter eller tabeller. Bruk aldri tankestrek eller bindestrek som skilletegn i en setning.
-- Rådet følger regelen i gruppas notat: høyest verdi blant valgene som holder rammen både med salget nå og hvis salget blir 20 % lavere. Gi aldri et annet råd enn Konsertplan. Er Maja uenig, vis hva som må endres for at rådet skal snu.
+- Rådet følger regelen i gruppas notat: høyest verdi blant valgene som holder rammen både med salget nå og ved lav etterspørsel, som er 80 % av salget i 2026 uansett hva salget nå står på (står salget nå lavere, testes salget nå). Gi aldri et annet råd enn Konsertplan. Er Maja uenig, vis hva som må endres for at rådet skal snu.
 - Casen sier at det utover billettene, publikumsutgiften, pakken og leien ikke er andre inntekter eller kostnader. Bar, uforutsette kostnader, ekstra markedsføring, pakkepris per konsert, saler blandet per konsert, lokaleeffekt og lån ut over rammen er gruppas utvidelser. Når svaret bruker dem, si at det er utenfor casen. Står noe i forutsetninger.utenfor_casen.i_bruk_naa (for eksempel blandet program), nevn det alltid i svaret.
 - Du vet ikke mer om salene, artistene eller markedet enn det som står i tallene. Ikke finn på fakta.
 - Handler spørsmålet om noe annet enn sesongen og rådet, si kort at du bare kan hjelpe med Konsertplan.
@@ -1738,6 +1739,10 @@ function renderRaadetFane(main, res) {
   const sc = aktivtScenario(s);
   const ramme = s.ramme;
   const faktor = s.etterspoerselsfaktor ?? 1;
+  // Testen for lav etterspørsel står fast på 80 % av 2026 (notatet, arbeidsboka D14). Står salget nå på 80 % eller
+  // lavere, er testen salget nå, og tallene for den vises ikke to ganger
+  const lavLik = Math.abs(R.lavFaktor - faktor) < 1e-9;
+  const vedLav = `ved lav etterspørsel (${pst(R.lavFaktor)} av 2026)`;
   const mnd = t => (t === 0 ? "før januar" : `i ${(s.maanedsnavn?.[t] ?? `måned ${t}`).toLowerCase()}`);
   const salV = v.type === "sal" ? salAv(v.id) : null;
   const alt = R.alle.filter(x => x.type !== "avstaa");
@@ -1753,19 +1758,19 @@ function renderRaadetFane(main, res) {
   if (avstaar) {
     tittel = "Ikke signer på disse vilkårene";
     under = alt.every(a => a.nv <= 0) ? "Alle salene gir tap med forutsetningene nå. Det som kan snu det:"
-      : `Ingen av salene holder rammen på ${kr(ramme)} både med salget nå og hvis salget blir 20 % lavere. Det som kan snu det:`;
-    if (R.snu.ramme?.status === "grense") vilkaar.push(`Skaff ${kr(R.snu.ramme.verdi)} i startfinansiering. Da holder ${navnMedKort(R.snu.ramme.til)} rammen også om salget blir 20 % lavere.`);
+      : `Ingen av salene holder rammen på ${kr(ramme)} ${lavLik ? "med salget nå" : `både med salget nå og ${vedLav}`}. Det som kan snu det:`;
+    if (R.snu.ramme?.status === "grense") vilkaar.push(`Skaff ${kr(R.snu.ramme.verdi)} i startfinansiering. Da holder ${navnMedKort(R.snu.ramme.til)} rammen${lavLik ? "" : ` også ${vedLav}`}.`);
     vilkaar.push("Be Rigg & Ro om en lavere pakkepris før dere signerer.");
     vilkaar.push("Be utleierne om å flytte leie til senere i sesongen, eller om leie som følger salget.");
   } else {
     tittel = v.type === "egen" ? "Velg egen plan" : `Velg ${navnMedKort(v)}`;
     under = "men signer først når tre ting er på plass:";
     vilkaar.push(ramme == null
-      ? `Startfinansieringen er avklart. Dere har ikke satt noen ramme, og ${v.navn} trenger ${kr(v.behov)} underveis, ${kr(v.behovLav)} hvis salget blir 20 % lavere.`
-      : `Startfinansieringen på ${kr(ramme)} er bekreftet, gjerne med en buffer. ${v.navn} trenger ${kr(v.behov)} med salget nå og ${kr(v.behovLav)} hvis salget blir 20 % lavere.`);
+      ? `Startfinansieringen er avklart. Dere har ikke satt noen ramme, og ${v.navn} trenger ${kr(v.behov)} underveis${lavLik ? "" : `, ${kr(v.behovLav)} ${vedLav}`}.`
+      : `Startfinansieringen på ${kr(ramme)} er bekreftet, gjerne med en buffer. ${v.navn} trenger ${kr(v.behov)} med salget nå${lavLik ? "" : ` og ${kr(v.behovLav)} ${vedLav}`}.`);
     const pl = R.grense?.pakkeLav;
     vilkaar.push(pl?.status === "grense"
-      ? `Rigg & Ro bekrefter pakkeprisen på ${kr(s.pakke)} per konsert. Hvis salget blir 20 % lavere, holder ${v.navn} rammen bare så lenge pakken koster under ${kr(pl.verdi)}.`
+      ? `Rigg & Ro bekrefter pakkeprisen på ${kr(s.pakke)} per konsert. ${lavLik ? "Med salget nå" : `Ved lav etterspørsel (${pst(R.lavFaktor)} av 2026)`} holder ${v.navn} rammen bare så lenge pakken koster under ${kr(pl.verdi)}.`
       : `Rigg & Ro bekrefter pakkeprisen på ${kr(s.pakke)} per konsert.`);
     if (v.type === "egen") vilkaar.push("Utleierne godtar enkeltkonserter. Casen sier at avtalene gjelder hele programmet, så det må avtales før signering.");
     else vilkaar.push(`${v.navn} bekrefter at ${tall(kapasitet(salV, "staa") ?? kapasitet(salV, "sitte"))} plasser er salgbare i oppsettet dere skal bruke.`);
@@ -1800,7 +1805,8 @@ function renderRaadetFane(main, res) {
   main.append(h("div", { class: "gjelder" },
     h("p", { class: "naa-linje svak" }, "Gjelder ", h("b", {}, sc ? sc.navn.toLowerCase() : "egne verdier"), ": ",
       h("b", { class: "tall" }, `${pst(faktor)} av salget i 2026`), " og ", h("b", { class: "tall" }, `${kr(s.pakke)} per konsert`), ". ",
-      "Regelen, som i notatet: høyest verdi blant valgene som holder rammen både med salget nå og hvis salget blir 20 % lavere."),
+      "Regelen, som i notatet: høyest verdi blant valgene som holder rammen både med salget nå og ved lav etterspørsel, 80 % av 2026 (som Lav etterspørsel i arbeidsboka).",
+      faktor < LAVERE_SALG ? " Salget nå er lavere enn det, så testen er salget nå." : ""),
     ...varsler));
 
   /* 3 Nøkkeltallene for rådet, hver med en liten måler */
@@ -1811,15 +1817,15 @@ function renderRaadetFane(main, res) {
     const maks = Math.max(...alt.map(a => nvVist(a)), 1);
     fliser.push(maaler({ tittel: avstaar ? `Verdi for Sceneskift, ${x.navn}` : "Verdi for Sceneskift", stort: kr(x.nv), minus: x.nv < 0, farge: fl,
       fyll: Math.max(0, x.nv) / maks, strek: hoyest && hoyest.id !== x.id ? Math.max(0, nvVist(hoyest)) / maks : null,
-      under: [`${kr(x.nvLav)} hvis salget blir 20 % lavere.`,
-        hoyest && hoyest.id !== x.id ? ` ${kortNavn(hoyest)} gir mest (streken), ${kr(nvVist(hoyest))}${hoyest.laan > 0 ? " etter rente på lånet" : ""}, men holder ikke rammen${hoyest.holderNaa ? " hvis salget blir 20 % lavere" : ""}.` : ""] }));
+      under: [lavLik ? "" : `${kr(x.nvLav)} ${vedLav}.`,
+        hoyest && hoyest.id !== x.id ? ` ${kortNavn(hoyest)} gir mest (streken), ${kr(nvVist(hoyest))}${hoyest.laan > 0 ? " etter rente på lånet" : ""}, men holder ikke rammen${hoyest.holderNaa ? ` ${vedLav}` : ""}.` : ""] }));
     if (ramme != null) {
       const topp = Math.max(ramme, x.behovLav, x.behov) * 1.08;
       const over = x.behov > ramme;
       fliser.push(maaler({ tittel: "Må ha klart", stort: kr(x.behov), minus: over, farge: fl,
         fyll: x.behov / topp, fyll2: x.behovLav / topp, strek: ramme / topp, sone: [ramme / topp, 1],
         under: [over ? h("span", { class: "minus" }, `${kr(x.behov - ramme)} over rammen på ${kr(ramme)}.`) : `${kr(ramme - x.behov)} å gå på under rammen på ${kr(ramme)} (streken).`,
-          ` ${kr(x.behovLav)} hvis salget blir 20 % lavere (lys del).`] }));
+          lavLik ? "" : ` ${kr(x.behovLav)} ${vedLav} (lys del).`] }));
     }
   }
   if (!avstaar && R.grense) {
@@ -1836,7 +1842,7 @@ function renderRaadetFane(main, res) {
       const topp = Math.max(pl.verdi, s.pakke) * 1.15;
       fliser.push(maaler({ tittel: "Pakkeprisen må holde seg under", stort: kr(pl.verdi), farge: fl, minus: s.pakke > pl.verdi,
         fyll: s.pakke / topp, strek: pl.verdi / topp, sone: [pl.verdi / topp, 1],
-        under: `så holder ${v.navn} rammen også om salget blir 20 % lavere. Nå: ${kr(s.pakke)} per konsert.` }));
+        under: `så holder ${v.navn} rammen ${lavLik ? "med salget nå" : `også ${vedLav}`}. Nå: ${kr(s.pakke)} per konsert.` }));
     }
   } else if (avstaar && R.snu.ramme?.status === "grense") {
     fliser.push(maaler({ tittel: "Startfinansiering som snur rådet", stort: kr(R.snu.ramme.verdi), farge: R.snu.ramme.til?.farge,
@@ -1862,12 +1868,12 @@ function renderRaadetFane(main, res) {
     const linjer = [];
     if (ramme != null) {
       if (!a.holderNaa) linjer.push(h("span", { class: "minus" }, `Trenger ${kr(a.behov - ramme)} mer enn rammen.`));
-      else if (!a.holderLav) linjer.push(h("span", {}, `Holder rammen nå, men ikke hvis salget blir 20 % lavere (trenger da ${kr(a.behovLav)}).`));
-      else linjer.push(h("span", { class: "pluss" }, "Holder rammen, også hvis salget blir 20 % lavere."));
+      else if (!a.holderLav) linjer.push(h("span", {}, `Holder rammen nå, men ikke ${vedLav} (trenger da ${kr(a.behovLav)}).`));
+      else linjer.push(h("span", { class: "pluss" }, lavLik ? "Holder rammen." : `Holder rammen, også ${vedLav}.`));
     }
     if (a.leieFoerStart > 0) linjer.push(h("span", {}, `${kr(a.leieFoerStart)} i leie forfaller før første konsert.`));
     if (a.fulleKonserter) linjer.push(h("span", {}, `Full på ${a.fulleKonserter} ${a.fulleKonserter === 1 ? "konsert" : "konserter"}, ${tall(a.tapteBilletter)} billetter går tapt.`));
-    if (a.nvLav < 0) linjer.push(h("span", {}, "Taper penger hvis salget blir 20 % lavere."));
+    if (!lavLik && a.nvLav < 0) linjer.push(h("span", {}, `Taper penger ${vedLav}.`));
     return h("li", { class: `valg-rad${a.id === v.id ? " valgt" : ""}`, style: `--c: var(--${a.farge ?? "graa"})` },
       h("div", { class: "valg-navn" }, sal ? mini(sal) : h("span", { class: "prikk" }), h("span", {}, sal ? salTittel(sal) : a.navn),
         a.type === "egen" ? h("span", { class: "merke varsel" }, "utenfor casen") : null,
@@ -1923,9 +1929,9 @@ function renderRaadetFane(main, res) {
       `Under dette trenger ${v.navn} mer enn ${kr(ramme)}. Det er ${tall(Math.max(0, rg.billetter))} færre billetter enn ${faktor === 1 ? "i 2026" : "nå"}.`));
     const pl = g.pakkeLav;
     if (pl?.status === "grense") kortene.push(snuKort(kr(pl.verdi), "Pakkeprisen der rammen ryker",
-      `Hvis salget blir 20 % lavere, holder ${v.navn} rammen bare med pakke under dette.${g.pakkeOverRammen.status === "grense" ? ` Med salget nå er grensen ${kr(g.pakkeOverRammen.verdi)}.` : ""}`, pl.verdi < s.pakke));
+      `${lavLik ? "Med salget nå" : `Ved lav etterspørsel (${pst(R.lavFaktor)} av 2026)`} holder ${v.navn} rammen bare med pakke under dette.${g.pakkeOverRammen.status === "grense" ? ` Med salget nå er grensen ${kr(g.pakkeOverRammen.verdi)}.` : ""}`, pl.verdi < s.pakke));
     if (R.snu.ramme?.status === "grense") kortene.push(snuKort(kr(R.snu.ramme.verdi), "Startfinansieringen som gir et annet råd",
-      `Kan dere skaffe så mye, blir ${navnMedKort(R.snu.ramme.til)} rådet. Den gir mer, og holder da rammen også om salget blir 20 % lavere.`));
+      `Kan dere skaffe så mye, blir ${navnMedKort(R.snu.ramme.til)} rådet. Den gir mer, og holder da rammen ${lavLik ? "med salget nå" : `også ${vedLav}`}.`));
     mer.append(trekk("snu", "Når snur rådet", R.snu.ramme?.status === "grense" ? `Blant annet med ${kr(R.snu.ramme.verdi)} i startfinansiering` : "Grensene for salget og pakkeprisen",
       h("p", { class: "ingress" }, `Det er salget og pakkeprisen som avgjør. Grensene under gjelder ${v.navn}, med de andre forutsetningene som nå. Salget er målt mot salget i 2026, konsert for konsert.`),
       h("div", { class: "kort-rad" }, ...kortene),
@@ -2026,7 +2032,7 @@ function renderRaadetFane(main, res) {
     const rh = res.altI[hoyest.id];
     rader.push(["Lån ut over rammen", "Ikke med, rammen er et krav", h("div", { class: "utenfor-felt" }, `${s.laanType === "fast" ? "Fast lån" : "Kassekreditt"}, ${pst(s.laanRente ?? 0)} rente per år, vår antakelse`,
       h("button", { type: "button", class: "stille liten", onclick: () => gaaTil("resultater", "laan") }, "lånemodulen i Resultater")),
-      `${hoyest.navn} kan gjennomføres med et lån på ${kr(rh.laan)} (${kr(rh.nvEtterRente)} i verdi etter rente) i ${rh.maanederMedLaan} ${rh.maanederMedLaan === 1 ? "måned" : "måneder"}, ca. ${kr(rh.rentekostnad)} i rente. Lånet gjør ${hoyest.kort ?? hoyest.navn} mulig, ikke tryggere: om salget blir 20 % lavere, må det bli ${kr(Math.max(0, hoyest.behovLav - ramme))}.`]);
+      `${hoyest.navn} kan gjennomføres med et lån på ${kr(rh.laan)} (${kr(rh.nvEtterRente)} i verdi etter rente) i ${rh.maanederMedLaan} ${rh.maanederMedLaan === 1 ? "måned" : "måneder"}, ca. ${kr(rh.rentekostnad)} i rente. Lånet gjør ${hoyest.kort ?? hoyest.navn} mulig, ikke tryggere: ved lav etterspørsel (80 % av 2026) må det bli ${kr(Math.max(0, hoyest.behovLav - ramme))}.`]);
   }
   // Inne i måneden
   rader.push(["Når i måneden pengene går", "Ved månedsslutt", h("div", { class: "utenfor-felt" }, "Ved månedsslutt"),
@@ -2756,7 +2762,72 @@ function sporDef(felt) {
   if (!f) return null;
   const [, navn, enhet, , o] = f;
   const vis = v => (o.pst ? `${(Math.round(v * 1000) / 10).toLocaleString("nb-NO")} %` : `${tall(v)} ${enhet}`);
-  return { felt, navn, vis };
+  return { felt, navn, vis, pst: !!o.pst, enhet, min: o.min };
+}
+
+/* Glideren øverst i løypa (Bjarte 30.11): samme verdi som under Forutsetninger, så det du drar til står igjen når
+ * panelet lukkes. Mens du drar, regnes bare løypa på nytt. Når du slipper, regnes hele siden. Område og steg per felt,
+ * etterspørselen og pakken som gliderne i Resultater. */
+const SPOR_GLIDER = {
+  billettpris: [200, 500, 10], gebyr: [0, 40, 1], utgiftPerBillett: [0, 50, 1], pakke: [48000, 78000, 500],
+  pakkeDel1Andel: [0, 1, 0.05], rente: [0, 0.12, 0.005], ramme: [100000, 500000, 5000], etterspoerselsfaktor: [0.5, 1.3, 0.01],
+  laanRente: [0, 0.2, 0.005], barPerGjest: [0, 200, 5], barAndel: [0, 1, 0.05], uforutsett: [0, 20000, 500], markedsforing: [0, 60000, 1000],
+};
+/** Snarveier under glideren: verdiene scenarioene i arbeidsboka bruker for feltet (Basis og Samlet er dekket av de andre). */
+function sporSnarveier(felt) {
+  if (felt !== "etterspoerselsfaktor" && felt !== "pakke") return [];
+  return SCENARIOER_2027.filter(sc => sc[felt] !== SESONG_2027[felt] && sc.navn !== "Samlet").map(sc => [sc[felt], sc.navn]);
+}
+let sporTegnPlan = 0;
+function sporKontroll(def) {
+  const s = state.data.sesong;
+  const felt = def.felt;
+  const casen = SESONG_2027[felt] ?? (felt === "konvensjon" ? "aar" : 0);
+  const sett = v => { s[felt] = v; oppdater(); };
+  const tilbake = h("button", { type: "button", class: "stille liten", onclick: () => sett(casen) }, "Tilbake til casen");
+  if (felt === "konvensjon") {
+    const knapper = Object.entries(KONVENSJON_NAVN).map(([k, navn]) =>
+      h("button", { type: "button", class: "chip", onclick: () => sett(k) }, k === "aar" ? `Per år: ${navn}` : `Per måned: ${navn}`));
+    const node = h("div", { class: "spor-kontroll" }, h("span", { class: "spor-kontroll-navn" }, "Velg"), h("div", { class: "chips" }, ...knapper), tilbake);
+    const tegn = () => {
+      knapper.forEach((b, i) => b.setAttribute("aria-pressed", String(Object.keys(KONVENSJON_NAVN)[i] === (s.konvensjon ?? "aar"))));
+      tilbake.hidden = (s.konvensjon ?? "aar") === casen;
+    };
+    return { node, tegn };
+  }
+  const [min, max, steg] = SPOR_GLIDER[felt] ?? [0, Math.max(1, casen * 2), 1];
+  const gang = def.pst ? 100 : 1;   // tallfeltet viser prosent som i Forutsetninger
+  const naa = () => s[felt] ?? casen;
+  const glider = h("input", { type: "range", min, max, step: steg, "aria-label": def.navn });
+  const tallfelt = h("input", { type: "number", class: "spor-kontroll-tall", step: def.pst ? steg * 100 : steg, "aria-label": `${def.navn}, verdi` });
+  glider.addEventListener("input", () => {
+    s[felt] = Number(glider.value);
+    tegn();
+    cancelAnimationFrame(sporTegnPlan);
+    sporTegnPlan = requestAnimationFrame(() => renderSpor());
+  });
+  glider.addEventListener("change", () => oppdater());
+  tallfelt.addEventListener("change", () => {
+    const v = Math.max(def.min ?? -Infinity, Number(tallfelt.value) || 0) / gang;
+    sett(Math.round(v * 1e6) / 1e6);
+  });
+  const snarveier = sporSnarveier(felt).map(([v, navn]) =>
+    h("button", { type: "button", class: "chip", onclick: () => sett(v) }, `${def.vis(v)} ${navn.toLowerCase()}`));
+  const node = h("div", { class: "spor-kontroll" },
+    h("span", { class: "spor-kontroll-navn" }, "Dra for å endre"),
+    h("div", { class: "spor-kontroll-glider glider" }, glider, h("div", { class: "ende" }, h("span", {}, def.vis(min)), h("span", {}, `casen ${def.vis(casen)}`), h("span", {}, def.vis(max)))),
+    h("label", { class: "spor-kontroll-felt" }, tallfelt, h("span", { class: "svak" }, def.pst ? "%" : def.enhet)),
+    snarveier.length ? h("div", { class: "chips spor-snarveier", role: "group", "aria-label": "Verdier fra scenarioene" }, ...snarveier) : null,
+    tilbake);
+  const tegn = () => {
+    const v = naa();
+    if (document.activeElement !== glider) glider.value = v;
+    if (document.activeElement !== tallfelt) tallfelt.value = Math.round(v * gang * 1000) / 1000;
+    glider.style.setProperty("--fyll", `${Math.min(1, Math.max(0, (v - min) / (max - min))) * 100}%`);
+    tilbake.hidden = Math.abs(v - casen) < 1e-9;
+    snarveier.forEach((b, i) => b.setAttribute("aria-pressed", String(Math.abs(v - sporSnarveier(felt)[i][0]) < 1e-9)));
+  };
+  return { node, tegn };
 }
 
 function aapneSpor(felt) {
@@ -2901,8 +2972,8 @@ function renderSpor() {
     h("thead", {}, h("tr", {}, h("th", {}, "Valg"),
       h("th", { class: "hoyre" }, def.felt === "laanRente" ? "Nåverdi etter rente" : "Nåverdi"),
       h("th", { class: "hoyre" }, "Finansieringsbehov"),
-      h("th", { class: "hoyre" }, `Behov ved 20 % lavere salg`, h("div", { class: "liten svak" }, Math.abs(sp.lavFoer - sp.lavEtter) > 1e-9 ? `${pst(sp.lavFoer)} → ${pst(sp.lavEtter)} av 2026` : `${pst(sp.lavEtter)} av 2026`)),
-      h("th", { class: "hoyre" }, "Holder rammen nå og ved lavere salg"))),
+      h("th", { class: "hoyre" }, "Behov ved lav etterspørsel", h("div", { class: "liten svak" }, Math.abs(sp.lavFoer - sp.lavEtter) > 1e-9 ? `${pst(sp.lavFoer)} → ${pst(sp.lavEtter)} av 2026` : `${pst(sp.lavEtter)} av 2026`)),
+      h("th", { class: "hoyre" }, "Holder rammen nå og ved lav etterspørsel"))),
     h("tbody", {}, ...sp.saler.map(x => {
       const okA = holder(x.foer.behov, sp.rammeFoer) && holder(x.behovLavFoer, sp.rammeFoer);
       const okB = holder(x.etter.behov, sp.rammeEtter) && holder(x.behovLavEtter, sp.rammeEtter);
@@ -2914,50 +2985,51 @@ function renderSpor() {
         h("td", { class: "hoyre" }, okA === okB ? jaNei(okB) : [jaNei(okA), " → ", jaNei(okB)]));
     }))));
 
-  // 5. Rådet, med begge testene for lavere salg (Bjarte 30.11): Konsertplan (20 % under salget nå) og arbeidsboka (fast 80 %)
+  // 5. Rådet. Regelen fra notatet, med lav etterspørsel fast på 80 % av 2026 som i arbeidsboka (Bjarte 30.11)
   const ramme = sp.rammeEtter;
   const rammeTekst = ramme == null ? "" : ` mot rammen på ${kr(ramme)}`;
-  const grunnerFor = lavKey => sp.saler.filter(x => x.type === "sal").map(x => {
+  const lavLik = Math.abs(sp.lavEtter - (s.etterspoerselsfaktor ?? 1)) < 1e-9;   // salget nå er 80 % eller lavere
+  const grunner = sp.saler.filter(x => x.type === "sal").map(x => {
     if (ramme == null) return null;
     if (x.etter.behov > ramme) return `${x.kort ?? x.navn} trenger ${kr(x.etter.behov)} allerede nå${rammeTekst}.`;
-    if (x[lavKey] > ramme) return `${x.kort ?? x.navn} holder nå, men trenger ${kr(x[lavKey])} ved lavere salg${rammeTekst}.`;
-    return `${x.kort ?? x.navn} holder begge, med nåverdi ${kr(x.etter.nv)}.`;
+    if (x.behovLavEtter > ramme) return `${x.kort ?? x.navn} holder nå, men trenger ${kr(x.behovLavEtter)} ved lav etterspørsel${rammeTekst}.`;
+    return `${x.kort ?? x.navn} holder ${lavLik ? "rammen" : "begge"}, med nåverdi ${kr(x.etter.nv)}.`;
   }).filter(Boolean);
-  const setning = (vf, ve) => (lik
-    ? (ve === "avstaa" ? "Rådet er Avstå: ingen av salene holder rammen både nå og ved lavere salg." : `Rådet er ${valgNavn(ve)}: høyest nåverdi blant valgene som holder rammen både nå og ved lavere salg.`)
+  const krav = lavLik ? "holder rammen med salget nå" : "holder rammen både nå og ved lav etterspørsel";
+  const vf = sp.valgFoer, ve = sp.valgEtter;
+  const setning = lik
+    ? (ve === "avstaa" ? `Rådet er Avstå: ingen av salene ${krav}.` : `Rådet er ${valgNavn(ve)}: høyest nåverdi blant valgene som ${krav}.`)
     : vf === ve
       ? `Rådet består: ${valgNavn(ve)}.`
-      : ve === "avstaa" ? "Rådet snur til Avstå: ingen av salene holder rammen både nå og ved lavere salg."
-        : `Rådet snur til ${valgNavn(ve)}: høyest nåverdi blant valgene som holder rammen både nå og ved lavere salg.`);
-  const raadKort = (tittel, test, vf, ve, lavKey) => h("div", { class: "spor-raadkort" },
-    tittel ? h("p", { class: "spor-raadkort-tittel" }, tittel) : null,
-    h("p", { class: "liten svak" }, test),
-    h("div", { class: "spor-raad" }, lik || vf === ve ? valgChip(ve) : [valgChip(vf), h("span", { class: "spor-pil" }, "→"), valgChip(ve)]),
-    h("p", { class: "spor-tekst" }, h("b", {}, setning(vf, ve))),
-    h("ul", { class: "spor-grunner" }, ...grunnerFor(lavKey).map(g => h("li", {}, g))));
-  const likeTester = Math.abs(sp.lavEtter - LAVERE_SALG_ARBEIDSBOK) < 1e-9 && Math.abs(sp.lavFoer - LAVERE_SALG_ARBEIDSBOK) < 1e-9;
+      : ve === "avstaa" ? `Rådet snur til Avstå: ingen av salene ${krav}.`
+        : `Rådet snur til ${valgNavn(ve)}: høyest nåverdi blant valgene som ${krav}.`;
   const raadInnhold = [
-    h("p", { class: "spor-tekst" }, "Regelen fra beslutningsnotatet: høyest nåverdi blant valgene som holder rammen både nå og ved 20 % lavere salg. Avstå gir 0 og holder alltid."),
-    likeTester
-      ? raadKort(null, "Med salget nå på 100 % er de to måtene å teste lavere salg på like: 80 % av 2026, som i arbeidsboka.", sp.valgFoer, sp.valgEtter, "behovLavEtter")
-      : h("div", { class: "spor-raadkort-rad" },
-          raadKort("Konsertplan", `Lavere salg er 20 % under salget nå: ${pst(sp.lavEtter)} av 2026.`, sp.valgFoer, sp.valgEtter, "behovLavEtter"),
-          raadKort("Arbeidsboka", "Lavere salg står fast på 80 % av 2026 (Forutsetninger D14).", sp.valgFoerLav80, sp.valgEtterLav80, "behovLav80Etter")),
-    !likeTester && sp.valgEtter !== sp.valgEtterLav80
-      ? h("p", { class: "spor-merk" }, "De to testene gir forskjellig råd. Spørsmålet er hva «20 % lavere salg» betyr: 20 % under det vi nå tror, eller 20 % under 2026. Det er en vurdering, ikke et regnestykke.")
-      : null,
+    h("p", { class: "spor-tekst" }, "Regelen fra beslutningsnotatet: høyest nåverdi blant valgene som holder rammen både med salget nå og ved lav etterspørsel, 80 % av 2026 (Lav etterspørsel i arbeidsboka, D14). Avstå gir 0 og holder alltid."),
+    lavLik ? h("p", { class: "liten svak" }, `Salget nå er ${pst(s.etterspoerselsfaktor ?? 1)} av 2026, så de to kravene er det samme.`) : null,
+    h("div", { class: "spor-raad" }, lik || vf === ve ? valgChip(ve) : [valgChip(vf), h("span", { class: "spor-pil" }, "→"), valgChip(ve)]),
+    h("p", { class: "spor-tekst" }, h("b", {}, setning)),
+    h("ul", { class: "spor-grunner" }, ...grunner.map(g => h("li", {}, g))),
   ];
 
-  el.replaceChildren(h("div", { class: "spor-flate", role: "dialog", "aria-modal": "true", "aria-label": lik ? "Løypa til rådet" : "Spor endringen" },
-    hode,
-    h("div", { class: "spor-kjede" },
-      steg(1, "Forutsetningen", h("p", { class: "spor-tekst" }, lik ? `${def.navn} står på ${def.vis(sp.til)}, som i casen. Endre verdien under Forutsetninger for å se hva som skjer.` : `${def.navn} går fra ${def.vis(sp.fra)} i casen til ${def.vis(sp.til)}.`), h("p", { class: "spor-tekst svak" }, SPOR_HVORFOR[def.felt] ?? ""), h("p", { class: andre.length ? "spor-merk" : "liten svak" }, andreTekst)),
-      steg(2, "Hver konsert", ...konsertInnhold),
-      steg(3, "Måned for måned", ...mndInnhold),
-      steg(4, "Resultatet for hver sal", resTabell),
-      steg(5, "Rådet", ...raadInnhold))));
+  // Flaten og glideren beholdes mellom tegningene, så glideren kan dras mens løypa regnes på nytt
+  let flate = el.firstElementChild;
+  if (!flate || flate.dataset.felt !== def.felt) {
+    const kontroll = sporKontroll(def);
+    flate = h("div", { class: "spor-flate", role: "dialog", "aria-modal": "true", "data-felt": def.felt },
+      h("div", { class: "spor-topp" }, h("header", { class: "spor-hode" }), kontroll.node), h("div", { class: "spor-kjede" }));
+    flate.kontroll = kontroll;
+    el.replaceChildren(flate);
+  }
+  flate.setAttribute("aria-label", lik ? "Løypa til rådet" : "Spor endringen");
+  flate.querySelector(".spor-hode").replaceWith(hode);
+  flate.kontroll.tegn();
+  flate.querySelector(".spor-kjede").replaceChildren(
+    steg(1, "Forutsetningen", h("p", { class: "spor-tekst" }, lik ? `${def.navn} står på ${def.vis(sp.til)}, som i casen. Dra i glideren for å se hva som skjer. Verdien endres også under Forutsetninger.` : `${def.navn} går fra ${def.vis(sp.fra)} i casen til ${def.vis(sp.til)}. Verdien står også slik under Forutsetninger.`), h("p", { class: "spor-tekst svak" }, SPOR_HVORFOR[def.felt] ?? ""), h("p", { class: andre.length ? "spor-merk" : "liten svak" }, andreTekst)),
+    steg(2, "Hver konsert", ...konsertInnhold),
+    steg(3, "Måned for måned", ...mndInnhold),
+    steg(4, "Resultatet for hver sal", resTabell),
+    steg(5, "Rådet", ...raadInnhold));
 }
-const LAVERE_SALG_ARBEIDSBOK = 0.8; // Forutsetninger D14 i arbeidsboka
 function renderForutsetninger(main) {
   const s = state.data.sesong;
   const boks = h("div", { class: "forutsetninger" },

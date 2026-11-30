@@ -41,8 +41,8 @@ test("tilstanden modellen får har kontrolltallene og rådet fra motoren", () =>
   assert.deepEqual(["Lune", "Søyleverket", "Skarvkaien"].map(n => valgFor(t, n).verdi_for_sceneskift_kr), [51324, 201394, 173787]);
   assert.deepEqual(["Lune", "Søyleverket", "Skarvkaien"].map(n => valgFor(t, n).maa_ha_klart_kr), [231900, 316100, 216696]);
   // Ved 20 % lavere salg (forstaelse.md kap. 9, Lav etterspørsel)
-  assert.deepEqual(["Lune", "Søyleverket", "Skarvkaien"].map(n => valgFor(t, n).verdi_ved_20_prosent_lavere_salg_kr), [-31964, -8529, 2157]);
-  assert.equal(valgFor(t, "Skarvkaien").maa_ha_klart_ved_20_prosent_lavere_salg_kr, 240361);
+  assert.deepEqual(["Lune", "Søyleverket", "Skarvkaien"].map(n => valgFor(t, n).verdi_ved_lav_etterspoersel_kr), [-31964, -8529, 2157]);
+  assert.equal(valgFor(t, "Skarvkaien").maa_ha_klart_ved_lav_etterspoersel_kr, 240361);
   // Forskjellene er regnet her, så modellen slipper
   assert.equal(valgFor(t, "Søyleverket").over_rammen_med_kr, 66100);
   assert.equal(valgFor(t, "Skarvkaien").under_rammen_med_kr, 33304);
@@ -52,7 +52,7 @@ test("tilstanden modellen får har kontrolltallene og rådet fra motoren", () =>
   assert.equal(s.salget_der_valget_taper_penger.prosent_av_salget_i_2026, 79.8);
   assert.equal(s.salget_der_rammen_ryker.prosent_av_salget_i_2026, 75.9);
   assert.equal(s.pakken_der_rammen_ryker.kr, 66661);
-  assert.equal(s.pakken_der_rammen_ryker_ved_20_prosent_lavere_salg_kr, 61377);
+  assert.equal(s.pakken_der_rammen_ryker_ved_lav_etterspoersel_kr, 61377);
   assert.deepEqual(s.startfinansiering_som_gir_annet_raad, { verdi: 372120, raadet_blir: "Søyleverket (B)" });
   assert.deepEqual(t.regler_fra_arbeidsboka.map(r => r.velger), ["Avstå", "Skarvkaien (C)", "Søyleverket (B)"]);
   assert.equal(t.program.length, 12);

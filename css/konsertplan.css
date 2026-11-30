@@ -1002,7 +1002,8 @@ main [id] { scroll-margin-top: calc(var(--meny-topp) + 8px); }
 body.spor-aapen { overflow: hidden; }
 .spor-bakgrunn { position: fixed; inset: 0; z-index: 200; background: rgba(21, 24, 31, .55); display: grid; place-items: stretch; padding: 2.5vh 2.5vw; }
 .spor-flate { background: var(--tavle); border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); overflow: auto; overscroll-behavior: contain; padding: 0 32px 32px; }
-.spor-hode { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding: 22px 0 16px; background: var(--tavle); border-bottom: 1px solid var(--strek); }
+.spor-topp { position: sticky; top: 0; z-index: 2; background: var(--tavle); border-bottom: 1px solid var(--strek); }
+.spor-hode { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding: 22px 0 12px; }
 .spor-over { margin: 0 0 4px; font-family: "Marker", cursive; font-size: 18px; color: var(--blekk-svak); }
 .spor-hode h2 { margin: 0; font-size: 30px; line-height: 1.15; }
 .spor-ny { background: var(--gaffa); color: var(--lys-paa-mork); padding: 0 10px; border-radius: 4px; }
@@ -1039,4 +1040,19 @@ body.spor-aapen { overflow: hidden; }
   .spor-steg:not(:last-child)::before { left: 15px; top: 52px; }
   .rad-knapper { grid-column: 1 / -1; }
   .spor-raadkort-rad { grid-template-columns: 1fr; }
+}
+
+/* Glideren i løypa (30.11) */
+.spor-kontroll { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; padding: 4px 0 14px; }
+.spor-kontroll-navn { font-size: .85rem; font-weight: 600; color: var(--blekk-svak); }
+.spor-kontroll-glider { flex: 1 1 280px; min-width: 220px; max-width: 520px; }
+.spor-kontroll-glider input[type="range"] { width: 100%; }
+.spor-kontroll-felt { display: inline-flex; align-items: center; gap: 6px; }
+.spor-kontroll-tall { width: 7.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.spor-snarveier .chip { font-size: .85rem; }
+@media (max-width: 700px) {
+  .spor-topp { position: static; }   /* på mobil tar toppen for mye plass til å stå fast */
+  .spor-kontroll { gap: 8px 12px; padding-bottom: 10px; }
+  .spor-kontroll-navn { display: none; }
+  .spor-kontroll-glider { flex-basis: 100%; max-width: none; }
 }

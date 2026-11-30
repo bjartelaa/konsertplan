@@ -133,7 +133,7 @@ export function tilstand(data) {
     raadet: {
       valg: valg.type === "avstaa" ? "Avstå" : navnFor(valg),
       regel: R.regel,
-      salg_ved_20_prosent_lavere_i_prosent_av_2026: prosent1(R.lavFaktor),
+      salg_ved_lav_etterspoersel_i_prosent_av_2026: prosent1(R.lavFaktor),
     },
     valgene: R.alle.map(x => ({
       navn: navnFor(x),
@@ -143,9 +143,9 @@ export function tilstand(data) {
       holder_rammen_naa: x.holderNaa,
       over_rammen_med_kr: ramme != null && x.behov > ramme ? kroner(x.behov - ramme) : 0,
       under_rammen_med_kr: ramme != null && x.behov <= ramme ? kroner(ramme - x.behov) : null,
-      verdi_ved_20_prosent_lavere_salg_kr: kroner(x.nvLav),
-      maa_ha_klart_ved_20_prosent_lavere_salg_kr: kroner(x.behovLav),
-      holder_rammen_ved_20_prosent_lavere_salg: x.holderLav,
+      verdi_ved_lav_etterspoersel_kr: kroner(x.nvLav),
+      maa_ha_klart_ved_lav_etterspoersel_kr: kroner(x.behovLav),
+      holder_rammen_ved_lav_etterspoersel: x.holderLav,
       verdi_mot_raadet_kr_positiv_er_mer: x.id === valg.id ? 0 : kroner(x.nv - valg.nv),
       leie_foer_foerste_konsert_kr: kroner(x.leieFoerStart),
       fulle_konserter: x.fulleKonserter,
@@ -160,7 +160,7 @@ export function tilstand(data) {
       salget_der_valget_taper_penger: chatGrense(g?.nvNegativUnder, "salg"),
       salget_der_rammen_ryker: chatGrense(g?.overRammenUnder, "salg"),
       pakken_der_rammen_ryker: chatGrense(g?.pakkeOverRammen, "kr"),
-      pakken_der_rammen_ryker_ved_20_prosent_lavere_salg_kr: g?.pakkeLav?.status === "grense" ? kroner(g.pakkeLav.verdi) : chatGrense(g?.pakkeLav, "kr"),
+      pakken_der_rammen_ryker_ved_lav_etterspoersel_kr: g?.pakkeLav?.status === "grense" ? kroner(g.pakkeLav.verdi) : chatGrense(g?.pakkeLav, "kr"),
       startfinansiering_som_gir_annet_raad: snuTil(R.snu.ramme),
       bar_kr_per_gjest_til_sceneskift_som_gir_annet_raad: snuTil(R.snu.bar),
       uforutsette_kostnader_per_konsert_som_gir_annet_raad: snuTil(R.snu.uforutsett),
@@ -316,7 +316,7 @@ function utdrag(t) {
   return {
     raadet: t.raadet.valg,
     valgene: t.valgene.map(v => ({ navn: v.navn, verdi_for_sceneskift_kr: v.verdi_for_sceneskift_kr, maa_ha_klart_kr: v.maa_ha_klart_kr,
-                                   holder_rammen_naa: v.holder_rammen_naa, holder_rammen_ved_20_prosent_lavere_salg: v.holder_rammen_ved_20_prosent_lavere_salg })),
+                                   holder_rammen_naa: v.holder_rammen_naa, holder_rammen_ved_lav_etterspoersel: v.holder_rammen_ved_lav_etterspoersel })),
   };
 }
 
@@ -368,7 +368,7 @@ Slik jobber du:
 - Svar kort: to til fem setninger, eller noen få korte punkter med «- » foran. Svaret først, så hvorfor.
 - Skriv på Majas språk, på norsk bokmål. Hun er arrangør, ikke økonom. Si «verdi for Sceneskift» (i dagens kroner) i stedet for nåverdi, og «det dere må ha klart» eller «startfinansieringen dere trenger» i stedet for finansieringsbehov. Forklar ordene bare hvis hun spør.
 - Skriv beløp som «173 787 kr» og prosent som «79,8 %». Ingen markdown: ingen stjerner, overskrifter eller tabeller. Bruk aldri tankestrek eller bindestrek som skilletegn i en setning.
-- Rådet følger regelen i gruppas notat: høyest verdi blant valgene som holder rammen både med salget nå og hvis salget blir 20 % lavere. Gi aldri et annet råd enn Konsertplan. Er Maja uenig, vis hva som må endres for at rådet skal snu.
+- Rådet følger regelen i gruppas notat: høyest verdi blant valgene som holder rammen både med salget nå og ved lav etterspørsel, som er 80 % av salget i 2026 uansett hva salget nå står på (står salget nå lavere, testes salget nå). Gi aldri et annet råd enn Konsertplan. Er Maja uenig, vis hva som må endres for at rådet skal snu.
 - Casen sier at det utover billettene, publikumsutgiften, pakken og leien ikke er andre inntekter eller kostnader. Bar, uforutsette kostnader, ekstra markedsføring, pakkepris per konsert, saler blandet per konsert, lokaleeffekt og lån ut over rammen er gruppas utvidelser. Når svaret bruker dem, si at det er utenfor casen. Står noe i forutsetninger.utenfor_casen.i_bruk_naa (for eksempel blandet program), nevn det alltid i svaret.
 - Du vet ikke mer om salene, artistene eller markedet enn det som står i tallene. Ikke finn på fakta.
 - Handler spørsmålet om noe annet enn sesongen og rådet, si kort at du bare kan hjelpe med Konsertplan.

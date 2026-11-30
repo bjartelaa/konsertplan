@@ -346,17 +346,24 @@ export function beslutningsregler(sesong, saler, program) {
 
 /* ---------- Rådet for Maja ----------
  * Regelen i beslutningsnotatet (levert 29.10.2026): høyest nåverdi blant handlingene som holder rammen både med
- * verdiene nå og ved 20 % lavere salg. Salget kan ikke rettes opp etter signering, så regelen tester det. Pakkeprisen
+ * verdiene nå og i scenarioet Lav etterspørsel (80 % av 2026, arbeidsboka Forutsetninger D14). Testen står fast på
+ * 80 % av 2026 uansett hva etterspørselen står på (Bjarte 30.11.2026), og bare etterspørselen byttes ut: pakken og
+ * resten er som nå. Står salget nå på 80 % eller lavere, er testen lik salget nå. Salget kan ikke rettes opp etter
+ * signering, så regelen tester det. Pakkeprisen
  * kjenner Maja før hun signerer, så den er et vilkår og ikke en del av regelen. Med verdiene i casen gir regelen C,
  * som i notatet. Regel 1 til 3 over er arbeidsbokas regler, og notatets regel ligger mellom regel 1 og 2.
  */
-export const LAVERE_SALG = 0.8; // «20 % lavere salg» i notatet
+export const LAVERE_SALG = 0.8; // Lav etterspørsel i notatet og arbeidsboka (D14): 80 % av 2026
+
+/** Sesongen i testen for lav etterspørsel: etterspørselen på 80 % av 2026, eller salget nå hvis det er lavere. */
+export function lavSesong(sesong) {
+  return { ...sesong, etterspoerselsfaktor: Math.min(sesong.etterspoerselsfaktor ?? 1, LAVERE_SALG) };
+}
 
 /** Handlingen regelen velger med en gitt sesong. hd er handlinger(...), som ikke avhenger av sesongen. */
-function notatValg(sesong, hd, lavFast = null) {
+function notatValg(sesong, hd) {
   const ramme = sesong.ramme;
-  // lavFast: test lavere salg ved en fast etterspørselsfaktor (arbeidsboka D14 = 80 %) i stedet for 20 % under verdien nå
-  const lav = { ...sesong, etterspoerselsfaktor: lavFast ?? (sesong.etterspoerselsfaktor ?? 1) * LAVERE_SALG };
+  const lav = lavSesong(sesong);
   const holder = r => ramme == null || r.behov <= ramme;
   let best = null;
   for (const x of hd) {
@@ -369,9 +376,9 @@ function notatValg(sesong, hd, lavFast = null) {
 
 /**
  * Rådet med verdiene nå, og det som snur det. Returnerer:
- *   valg          handlingen regelen velger, med tallene nå og ved 20 % lavere salg
+ *   valg          handlingen regelen velger, med tallene nå og ved lav etterspørsel (lavSesong)
  *   alle          alle handlingene med de samme tallene, tapte billetter (salen er full) og leie før første konsert
- *   grense        salgs- og pakkegrensene for valget (som grenser()), og pakkeLav: pakkegrensen ved 20 % lavere salg
+ *   grense        salgs- og pakkegrensene for valget (som grenser()), og pakkeLav: pakkegrensen ved lav etterspørsel
  *   snu           punktene der regelen velger noe annet: ramme (mer startfinansiering), bar (kr mer per gjest til
  *                 Sceneskift) og uforutsett (kr mer per konsert). { verdi, status, til } som finnGrense, til er det nye valget
  *   barPer10      hvor mye nåverdien for valget øker med 10 kr mer per gjest til Sceneskift
@@ -379,7 +386,7 @@ function notatValg(sesong, hd, lavFast = null) {
 export function raadet(sesong, saler, program) {
   const hd = handlinger(sesong, saler, program);
   const ramme = sesong.ramme;
-  const lav = { ...sesong, etterspoerselsfaktor: (sesong.etterspoerselsfaktor ?? 1) * LAVERE_SALG };
+  const lav = lavSesong(sesong);
   const holder = r => ramme == null || r.behov <= ramme;
   const alle = hd.map(x => {
     const naa = x.hent(sesong), l = x.hent(lav);
@@ -419,7 +426,7 @@ export function raadet(sesong, saler, program) {
   };
   if (snu.ramme?.status === "grense") snu.ramme.verdi += ramme; // som beløp, ikke som tillegg
   const barPer10 = valg.type === "avstaa" ? 0 : v.hd.hent({ ...sesong, barPerGjest: barNaa + 10, barAndel: 1 }).nv - valg.nv;
-  return { regel: "Høyest verdi blant valgene som holder rammen både nå og ved 20 % lavere salg", ramme,
+  return { regel: "Høyest verdi blant valgene som holder rammen både nå og ved lav etterspørsel (80 % av 2026)", ramme,
            lavFaktor: lav.etterspoerselsfaktor, valg, alle, grense, snu, barPer10 };
 }
 
@@ -439,26 +446,20 @@ export function lokaleeffektGrense(sesong, saler, program, salId, motId) {
  * Hele kjeden fra én forutsetning til rådet: samme regnestykke med verdien i casen (fraVerdi) og verdien nå.
  * Brukes av knappen «Spor endringen» i Forutsetninger, til å vise sensor hva en endret forutsetning gjør.
  * Ingen nye regler: alt kommer fra beregnAltI og regelen i notatValg.
- *   saler       for hver sal: foer og etter (hele beregnPlan), og nåverdi og behov ved 20 % lavere salg
+ *   saler       for hver sal: foer og etter (hele beregnPlan), og nåverdi og behov ved lav etterspørsel
  *   valgFoer    det regelen valgte med verdien i casen, valgEtter med verdien nå (id)
- *   lavFoer     etterspørselsfaktoren regelen tester ved 20 % lavere salg, før og nå
- *   valgFoerLav80, valgEtterLav80  valget når lavere salg testes fast ved 80 % av 2026, som i arbeidsboka (D14).
- *                  Saler har også behovLav80Foer og behovLav80Etter
+ *   lavFoer     etterspørselsfaktoren regelen tester ved lav etterspørsel, før og nå (80 %, eller salget hvis lavere)
  */
 export function sporEndring(sesong, saler, program, felt, fraVerdi) {
   const foer = { ...sesong, [felt]: fraVerdi };
-  const lavAv = s => ({ ...s, etterspoerselsfaktor: (s.etterspoerselsfaktor ?? 1) * LAVERE_SALG });
+  const lavAv = lavSesong;
   const hd = handlinger(sesong, saler, program);
   const ut = hd.filter(x => x.type !== "avstaa").map(x => {   // salene, og egen plan når programmet blander
     const a = x.hent(foer), b = x.hent(sesong), al = x.hent(lavAv(foer)), bl = x.hent(lavAv(sesong));
-    const lav80 = v => x.hent({ ...v, etterspoerselsfaktor: LAVERE_SALG }).behov;   // som arbeidsboka D14
     return { id: x.id, navn: x.navn, kort: x.kort, farge: x.farge, type: x.type, foer: a, etter: b,
-             nvLavFoer: al.nv, nvLavEtter: bl.nv, behovLavFoer: al.behov, behovLavEtter: bl.behov,
-             behovLav80Foer: lav80(foer), behovLav80Etter: lav80(sesong) };
+             nvLavFoer: al.nv, nvLavEtter: bl.nv, behovLavFoer: al.behov, behovLavEtter: bl.behov };
   });
   return { felt, fra: fraVerdi, til: sesong[felt], rammeFoer: foer.ramme, rammeEtter: sesong.ramme,
            lavFoer: lavAv(foer).etterspoerselsfaktor, lavEtter: lavAv(sesong).etterspoerselsfaktor,
-           saler: ut, valgFoer: notatValg(foer, hd)?.id ?? null, valgEtter: notatValg(sesong, hd)?.id ?? null,
-           // Som i arbeidsboka, der lav etterspørsel står fast på 80 % av 2026 (Forutsetninger D14)
-           valgFoerLav80: notatValg(foer, hd, LAVERE_SALG)?.id ?? null, valgEtterLav80: notatValg(sesong, hd, LAVERE_SALG)?.id ?? null };
+           saler: ut, valgFoer: notatValg(foer, hd)?.id ?? null, valgEtter: notatValg(sesong, hd)?.id ?? null };
 }

@@ -66,7 +66,7 @@ test("rådet i basis: C, som i notatet, med vilkårene og det som snur rådet", 
   const r = raadet(d.sesong, d.saler, d.program);
   assert.equal(r.valg.id, "C");
   const x = Object.fromEntries(r.alle.map(a => [a.id, a]));
-  // Holder rammen nå og ved 20 % lavere salg (forstaelse.md kap. 9: Lav etterspørsel)
+  // Holder rammen nå og ved lav etterspørsel, 80 % (forstaelse.md kap. 9: Lav etterspørsel)
   assert.deepEqual([x.A.holderNaa, x.A.holderLav, x.B.holderNaa, x.B.holderLav, x.C.holderNaa, x.C.holderLav], [true, false, false, false, true, true]);
   assert.deepEqual([x.A.behovLav, x.B.behovLav, x.C.behovLav].map(r0), [253200, 372120, 240361]);
   assert.equal(r0(x.C.nvLav), 2157);
@@ -75,10 +75,10 @@ test("rådet i basis: C, som i notatet, med vilkårene og det som snur rådet", 
   // B betaler 105 000 kr i leie før januar, bunnen for C er i februar
   assert.equal(x.B.leieFoerStart, 105000);
   assert.equal(x.C.bunnTid, 2);
-  // Vilkåret om pakken: ved 20 % lavere salg holder C rammen under 61 377 kr (notat_tall.py), ellers under 66 661 kr
+  // Vilkåret om pakken: ved lav etterspørsel (80 %) holder C rammen under 61 377 kr (notat_tall.py), ellers under 66 661 kr
   assert.equal(r0(r.grense.pakkeLav.verdi), 61377);
   assert.equal(r0(r.grense.pakkeOverRammen.verdi), 66661);
-  // Mer startfinansiering: B blir rådet når rammen dekker B ved 20 % lavere salg (372 120 kr)
+  // Mer startfinansiering: B blir rådet når rammen dekker B ved lav etterspørsel (372 120 kr)
   assert.equal(r.snu.ramme.til.id, "B");
   assert.equal(r0(r.snu.ramme.verdi), 372120);
   // Uforutsette kostnader: ved 80 % salg er bunnen for C i mars, 9 639 kr under rammen, etter seks konserter.
@@ -95,13 +95,20 @@ test("rådet i basis: C, som i notatet, med vilkårene og det som snur rådet", 
 test("rådet i scenarioene: avstå når salget eller pakken svikter, B uten ramme", () => {
   const d = standardSesong();
   const med = (endring, f) => f(raadet({ ...d.sesong, ...endring }, d.saler, d.program));
-  // Lav etterspørsel: 20 % lavere enn 80 % er 64 %, der C trenger mer enn rammen. Mer penger gjør C mulig igjen
+  // Lav etterspørsel (80 %, arbeidsboka D14): testen står fast på 80 % av 2026, så salget nå og testen er det samme.
+  // C holder (240 361) med 2 157 i nåverdi, som Lav etterspørsel i innleveringen. B taper penger, så mer ramme snur ikke rådet
   med({ etterspoerselsfaktor: 0.8 }, r => {
-    assert.equal(r.valg.id, "avstaa");
-    assert.equal(r.snu.ramme.til.id, "C");
-    const behovC64 = beregnAltI({ ...d.sesong, etterspoerselsfaktor: 0.64 }, d.saler, d.program, C(d)).behov;
-    assert.ok(Math.abs(r.snu.ramme.verdi - behovC64) < 1);
+    assert.equal(r.valg.id, "C");
+    assert.equal(r.lavFaktor, 0.8);
+    assert.equal(r0(r.valg.nv), 2157);
+    assert.equal(r0(r.valg.behov), 240361);
+    assert.equal(r0(r.valg.behovLav), 240361);
+    assert.equal(r.snu.ramme.status, "alltid");
   });
+  // Salg 90 %: testen er fortsatt 80 % av 2026, ikke 72 %. Rådet står på C (endre-forutsetning.md, punkt 2)
+  med({ etterspoerselsfaktor: 0.9 }, r => { assert.equal(r.valg.id, "C"); assert.equal(r.lavFaktor, 0.8); assert.equal(r0(r.valg.behovLav), 240361); });
+  // Under 80 %: testen er salget nå. C taper penger under 79,8 %, så rådet blir avstå
+  med({ etterspoerselsfaktor: 0.7 }, r => { assert.equal(r.valg.id, "avstaa"); assert.equal(r.lavFaktor, 0.7); });
   // Pakke 66 000: C trenger 282 361 kr ved 80 % salg (Samlet i kap. 9)
   med({ pakke: 66000 }, r => { assert.equal(r.valg.id, "avstaa"); assert.equal(r0(r.snu.ramme.verdi), 282361); });
   // Samlet: alle gir tap, så ingen ramme snur rådet
