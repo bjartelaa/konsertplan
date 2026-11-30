@@ -235,3 +235,16 @@ test("beslutningsreglene: 1 avstå, 2 C, 3 B i basis; ved 80 % salg velger alle 
   assert.ok(med[1].kandidater.includes("egen"));
   assert.equal(med[1].valg.id, "egen");
 });
+
+test("alt i hver sal står fast når programmet får nye oppsett (forslagene og beste blanding)", async () => {
+  const { forslagForKonsert, besteBlanding } = await import("../src/forslag.js");
+  const nv = d => Object.fromEntries(Object.entries(beregnAlle(d.sesong, d.saler, d.program).altI).map(([id, r]) => [id, r0(r.nv)]));
+  const fasit = { A: 51324, B: 201394, C: 173787 };
+  const d1 = standardSesong();
+  for (const k of d1.program) { const f = forslagForKonsert(d1.sesong, d1.saler, k); if (f) { k.salId = f.salId; k.oppsett = f.oppsett; } }
+  assert.deepEqual(nv(d1), fasit);
+  const d2 = standardSesong();
+  const b = besteBlanding(d2.sesong, d2.saler, d2.program);
+  d2.program.forEach((k, i) => { k.salId = b.valg[i].salId; k.oppsett = b.valg[i].oppsett; });
+  assert.deepEqual(nv(d2), fasit);
+});

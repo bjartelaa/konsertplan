@@ -18,6 +18,8 @@ B har fast sesongleie og kan bare velges som hel sesong («Alt i B»). Blanding 
 
 «Beste blanding» i programmet velger den kombinasjonen av saler per konsert som gir høyest nåverdi og holder rammen (`besteBlanding` i `src/forslag.js`). Med A og C prøves alle 4 096 kombinasjonene. Med flere saler (for eksempel B uten «Kun hel sesong») er det for mange til å prøve alle. Da starter søket fra alt i hver sal, høyest bidrag per konsert og beste blanding av salene uten fast leie, og bytter sal på én og én konsert så lenge det blir bedre. Kontrollert mot alle 531 441 kombinasjoner for seks oppsett av B: samme svar i alle. For 2027 gir den C A A C C C A A C C A C: nåverdi 192 021 kr og behov 223 068 kr, mot 173 787 og 216 696 for alt i C. Holder ingen kombinasjon rammen, velges den med høyest nåverdi likevel, og programmet får en merknad om at den går over rammen (og at avstå er bedre når nåverdien er negativ). Merknaden blir borte når sal, oppsett eller salg endres.
 
+«Alt i <sal>» regnes alltid med casens oppsett: stående der salen har det, ellers sittende (A). Oppsettet i programmet brukes bare i egen plan, så «alt i A, B og C» står fast når forslagene eller beste blanding setter rolige konserter til sittende. Før 30.11.2026 fulgte «alt i C» oppsettet i programmet, og falt til 133 900 kr etter «Bruk forslagene på alle» fordi C bare har 200 sitteplasser. Forslagene gir 176 093 kr, 2 306 kr mer enn alt i C.
+
 Sitteplasser er ikke oppgitt i tilbudene. B 250 og C 200 er antatt og merket slik. A regnes som sittende sal med 250 plasser (nettsiden sier 270 seter).
 
 ## Scenarioer og lokaleeffekt

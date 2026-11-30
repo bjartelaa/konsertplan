@@ -30,7 +30,9 @@ test("forslagene på alle konsertene gir høyere nåverdi enn alt i C", async ()
   const r = beregnAlle(d.sesong, d.saler, d.program);
   assert.ok(r.blandet);
   assert.ok(r.egen.nv > r.altI.C.nv, `egen ${r.egen.nv} mot C ${r.altI.C.nv}`);
-  assert.ok(r.egen.netto - r.altI.C.netto > 15000);
+  // Alt i C regnes med casens oppsett (stående), ikke med sittende fra forslagene
+  assert.equal(Math.round(r.egen.nv - r.altI.C.nv), 2306);
+  assert.equal(Math.round(r.egen.netto - r.altI.C.netto), 2520);
 });
 
 test("beste blanding av A og C holder rammen og slår alt i C", async () => {

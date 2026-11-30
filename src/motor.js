@@ -212,13 +212,17 @@ export function laanPlan(sesong, saldo) {
            maanederMedLaan: trekk.filter(x => x > 0).length, restKreditt: Math.max(0, ...rest) };
 }
 
-/** Alt i én sal: samme sal på alle konsertene, med konsertens oppsett der salen kan, ellers det andre oppsettet. */
+/**
+ * Alt i én sal: samme sal på alle konsertene, med casens oppsett: stående der salen har det, ellers sittende.
+ * Oppsettet i programmet brukes ikke, så «alt i <sal>» står fast når egen plan endres (knappene i Program setter
+ * rolige konserter til sittende, og C har bare 200 sitteplasser). Salg, pakke og lokaleeffekt følger programmet.
+ */
+export function oppsettForAltI(sal) {
+  return kapasitet(sal, "staa") !== null ? "staa" : "sitte";
+}
 export function beregnAltI(sesong, saler, program, sal) {
-  const tilpasset = program.map(k => {
-    if (kapasitet(sal, k.oppsett) !== null) return k;
-    const annet = k.oppsett === "sitte" ? "staa" : "sitte";
-    return kapasitet(sal, annet) !== null ? { ...k, oppsett: annet, oppsettByttet: true } : k;
-  });
+  const oppsett = oppsettForAltI(sal);
+  const tilpasset = program.map(k => (k.oppsett === oppsett ? k : { ...k, oppsett, oppsettByttet: true }));
   return beregnPlan(sesong, saler, tilpasset, () => sal);
 }
 
