@@ -1,0 +1,50 @@
+// Spor endringen: kjeden fra én forutsetning til rådet skal treffe arbeidsboka (MET3/eksamen/endre-forutsetning.md).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sporEndring } from "../src/motor.js";
+import { standardSesong } from "../src/standard-2027.js";
+
+const r0 = x => Math.round(x);
+const spor = (felt, verdi) => {
+  const d = standardSesong();
+  const fra = d.sesong[felt];
+  d.sesong[felt] = verdi;
+  return sporEndring(d.sesong, d.saler, d.program, felt, fra);
+};
+const sal = (sp, id) => sp.saler.find(s => s.id === id);
+
+test("pakke 63 000: C mister 35 650 i nåverdi, trenger 261 361 ved 20 % lavere salg, og rådet blir avstå", () => {
+  const sp = spor("pakke", 63000);
+  const C = sal(sp, "C");
+  assert.equal(r0(C.foer.nv), 173787);
+  assert.equal(r0(C.etter.nv), 138137);
+  assert.equal(r0(C.etter.behov), 231696);
+  assert.equal(r0(C.behovLavFoer), 240361);
+  assert.equal(r0(C.behovLavEtter), 261361);
+  assert.equal(sp.valgFoer, "C");
+  assert.equal(sp.valgEtter, "avstaa");
+  // Pakken per konsert: 60 000 før, 63 000 nå, og bidraget faller like mye
+  assert.equal(C.foer.perKonsert[0].pakke, 60000);
+  assert.equal(C.etter.perKonsert[0].pakke, 63000);
+  assert.equal(r0(C.foer.perKonsert[0].bidrag - C.etter.perKonsert[0].bidrag), 3000);
+});
+
+test("ramme 300 000: ingen betalinger endres, rådet står på C", () => {
+  const sp = spor("ramme", 300000);
+  for (const s of sp.saler) {
+    assert.equal(r0(s.foer.nv), r0(s.etter.nv));
+    assert.deepEqual(s.foer.saldo.map(r0), s.etter.saldo.map(r0));
+  }
+  assert.equal(sp.valgFoer, "C");
+  assert.equal(sp.valgEtter, "C");
+});
+
+test("salg 90 %: tallene som i arbeidsboka, og testen ved 20 % lavere salg flytter seg til 72 %", () => {
+  const sp = spor("etterspoerselsfaktor", 0.9);
+  assert.deepEqual(["A", "B", "C"].map(id => r0(sal(sp, id).etter.nv)), [12909, 101317, 92272]);
+  assert.deepEqual(["A", "B", "C"].map(id => r0(sal(sp, id).etter.behov)), [242560, 344260, 225026]);
+  assert.equal(r0(sp.lavEtter * 100), 72);
+  // Konsertplan tester 20 % under verdien nå. Arbeidsboka har lav etterspørsel fast på 80 % (D14), og der står C
+  assert.equal(sp.valgEtter, "avstaa");
+  assert.equal(sp.valgEtterLav80, "C");
+});

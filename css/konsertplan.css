@@ -461,9 +461,9 @@ body.forklar .program tbody tr:not(.forklaringsrad) td { border-bottom: 0; paddi
 
 /* Forutsetninger */
 .forutsetninger { background: var(--papir); box-shadow: var(--skygge); border: 1px solid var(--strek-svak); border-radius: var(--r-kort); }
-.forutsetninger .rad { display: grid; grid-template-columns: minmax(220px, 1.2fr) 150px 60px minmax(200px, 2fr) 170px; gap: 14px; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--strek-svak); }
+.forutsetninger .rad { display: grid; grid-template-columns: minmax(220px, 1.2fr) 150px 60px minmax(200px, 2fr) 210px; gap: 14px; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--strek-svak); }
 .forutsetninger .rad.hode { color: var(--blekk-svak); font-size: 13px; font-weight: 600; padding-top: 14px; padding-bottom: 8px; }
-body:not(.forklar) .forutsetninger .rad { grid-template-columns: minmax(220px, 1.2fr) 150px 60px 170px; }
+body:not(.forklar) .forutsetninger .rad { grid-template-columns: minmax(220px, 1.2fr) 150px 60px 210px; }
 .forutsetninger input, .forutsetninger select { width: 100%; }
 .forutsetninger input[type="number"] { text-align: right; font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 600; }
 
@@ -985,4 +985,50 @@ main [id] { scroll-margin-top: calc(var(--meny-topp) + 8px); }
   .raad .regler { grid-template-columns: 1fr; }
   .regel { border-left: 0; border-top: 1px solid var(--strek-svak); }
   .regel:first-child { border-top: 0; }
+}
+
+/* Spor endringen (Bjartes gjennomgang 30.11): knapp ved hver endret forutsetning, panel over nesten hele siden */
+.rad-knapper { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.spor-knapp { border: 0; border-radius: var(--r-kontroll); background: var(--gaffa); color: var(--lys-paa-mork); padding: 7px 14px; font-weight: 700; font-size: 14px; cursor: pointer; }
+.spor-knapp::after { content: " →"; }
+.spor-knapp:hover, .spor-knapp:focus-visible { background: #000; }
+body.spor-aapen { overflow: hidden; }
+.spor-bakgrunn { position: fixed; inset: 0; z-index: 200; background: rgba(21, 24, 31, .55); display: grid; place-items: stretch; padding: 2.5vh 2.5vw; }
+.spor-flate { background: var(--tavle); border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); overflow: auto; overscroll-behavior: contain; padding: 0 32px 32px; }
+.spor-hode { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding: 22px 0 16px; background: var(--tavle); border-bottom: 1px solid var(--strek); }
+.spor-over { margin: 0 0 4px; font-family: "Marker", cursive; font-size: 18px; color: var(--blekk-svak); }
+.spor-hode h2 { margin: 0; font-size: 30px; line-height: 1.15; }
+.spor-ny { background: var(--gaffa); color: var(--lys-paa-mork); padding: 0 10px; border-radius: 4px; }
+.spor-hode-hoyre { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.spor-lukk { border: 1px solid var(--strek-sterk); background: var(--flate); border-radius: var(--r-kontroll); padding: 8px 14px; font-weight: 600; cursor: pointer; }
+.spor-tom { font-size: 18px; margin: 28px 0; }
+.spor-kjede { display: grid; gap: 0; margin-top: 8px; }
+.spor-steg { display: grid; grid-template-columns: 44px 1fr; gap: 18px; padding: 22px 0; border-bottom: 1px solid var(--strek-svak); position: relative; }
+.spor-steg:not(:last-child)::before { content: ""; position: absolute; left: 21px; top: 66px; bottom: -4px; width: 2px; background: var(--strek-sterk); }
+.spor-nr { width: 44px; height: 44px; border-radius: 50%; background: var(--gaffa); color: var(--lys-paa-mork); display: grid; place-items: center; font-weight: 800; font-size: 20px; }
+.spor-steg-innhold { min-width: 0; }
+.spor-steg h3 { margin: 8px 0 8px; font-size: 21px; }
+.spor-tekst { max-width: 95ch; margin: 0 0 10px; font-size: 16px; line-height: 1.45; }
+.spor-tabell th, .spor-tabell td { padding: 8px 10px; }
+.spor-tabell tfoot td { border-top: 2px solid var(--strek); border-bottom: 0; }
+.spor-verdi { font-size: 15.5px; font-weight: 600; }
+.spor-diff { display: inline-block; font-size: 12.5px; font-weight: 600; }
+.spor-mnd td, .spor-mnd th { white-space: nowrap; }
+.spor-saldo-foer td { color: var(--blekk-svak); }
+.spor-bunn { outline: 2px solid var(--gaffa); outline-offset: -4px; border-radius: 6px; }
+.spor-valgt td { background: rgba(29, 36, 51, .045); }
+.spor-tabell td.handling { white-space: nowrap; font-weight: 600; }
+.spor-tabell td.handling .prikk { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 8px; }
+.spor-raad { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; font-size: 18px; }
+.spor-pil { font-size: 26px; font-weight: 800; }
+.spor-grunner { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 4px; font-size: 15.5px; }
+.spor-merk { max-width: 95ch; margin: 10px 0 0; padding: 10px 14px; background: var(--varsel-bakgrunn); border-radius: var(--r-kontroll); font-size: 15px; }
+@media (max-width: 760px) {
+  .spor-bakgrunn { padding: 0; }
+  .spor-flate { border-radius: 0; padding: 0 16px 24px; }
+  .spor-hode h2 { font-size: 22px; }
+  .spor-steg { grid-template-columns: 32px 1fr; gap: 12px; }
+  .spor-nr { width: 32px; height: 32px; font-size: 16px; }
+  .spor-steg:not(:last-child)::before { left: 15px; top: 52px; }
+  .rad-knapper { grid-column: 1 / -1; }
 }

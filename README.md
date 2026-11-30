@@ -49,6 +49,14 @@ Utvidelsene utenfor casen har standard 0, fordi oppgaveteksten sier at det utove
 
 Alle endres under Anbefaling og Forutsetninger. Resultater og Rådet viser en merknad så lenge en av dem er i bruk.
 
+## Spor endringen
+
+Under Forutsetninger får hver forutsetning som er endret fra casen en knapp, «Spor endringen». Den åpner et panel over nesten hele siden (Esc, «Lukk» eller et klikk utenfor lukker det) med hele kjeden fra verdien i casen til verdien nå, i fem steg: forutsetningen og hvordan den virker, hver konsert (bare kolonnene som endres), måned for måned (endringen i hver betalingslinje, saldoen før og nå, og bunnen, altså finansieringsbehovet, markert), resultatet for A, B og C (nåverdi, behov, behov ved 20 % lavere salg og om rammen holder), og rådet før og nå med grunnen for hver sal. Knappene øverst velger hvilken sal stegene 2 og 3 viser. Standard er salen rådet peker på.
+
+Tallene kommer fra `sporEndring` i `src/motor.js`, som regner samme plan med casens verdi og verdien nå. Ingen nye regler. Endringene vises som forskjellen mellom de avrundede tallene, så de stemmer med det som står (173 787 minus 138 137 er 35 650). Testene (`test/spor.test.js`) sjekker pakke 63 000, salg 90 % og ramme 300 000 mot forhåndssvarene i `MET3/eksamen/endre-forutsetning.md`.
+
+Viktig forskjell fra arbeidsboka: regelen tester «20 % lavere salg» som 20 % under salget nå. Settes salget til 90 %, testes det ved 72 % av 2026, og rådet blir Avstå. I arbeidsboka står lav etterspørsel fast på 80 % (Forutsetninger D14), og der står C. Panelet sier dette selv når etterspørselen er endret (`valgEtterLav80`).
+
 ## Spør: chatbot for Maja
 
 Gaffarullen nede til høyre åpner chatpanelet fra alle fanene (lenker til `#spor` åpner det også). Der kan Maja stille spørsmål med egne ord. Svarene skrives av en språkmodell (Claude Opus 5.5 fra Anthropic, `claude-opus-5-5`), men modellen regner ikke selv. Arbeidsdelingen er den foreleser beskrev 4.11: motoren regner, språkmodellen formidler (`src/chat.js`).
