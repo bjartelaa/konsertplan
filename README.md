@@ -75,7 +75,7 @@ API-nøkkelen limes inn i fanen og lagres bare i nettleserens lokale lager på m
 
 Valg i kallet: adaptiv tenkning, `effort: "low"` (korte svar, tallene kommer fra motoren), `fallbacks: "default"` (avslår modellen, prøver API-et en annen modell) og ingen tvunget verktøybruk (gir feil på denne modellen). Avslag, nettfeil og feil fra API-et vises på norsk, og samtalen settes da tilbake til før spørsmålet.
 
-Testene (`test/chat.test.js`) bruker en falsk modell og et falskt `fetch`, og stopper alt nett. De sjekker at verktøyet treffer scenarioene i arbeidsboka på kronen, at verktøysvaret som går tilbake til modellen har motorens tall, at Majas plan ikke endres, hodene i kallet, at nøkkelen bare ligger i hodet, og feilhåndteringen. Med ekte nøkkel er chatten ikke testet i denne versjonen.
+Testene (`test/chat.test.js`) bruker en falsk modell og et falskt `fetch`, og stopper alt nett. De sjekker at verktøyet treffer scenarioene i arbeidsboka på kronen, at verktøysvaret som går tilbake til modellen har motorens tall, at Majas plan ikke endres, hodene i kallet, at nøkkelen bare ligger i hodet, og feilhåndteringen. Med ekte nøkkel er chatten testet av Bjarte 30.11.2026, og den virker.
 
 ## Reglene
 
