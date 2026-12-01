@@ -9,9 +9,12 @@ import { nySamtale, spor, lagKall, lesNokkel, lagreNokkel, glemNokkel, brukEndri
 const tall = v => Math.round(v ?? 0).toLocaleString("nb-NO");
 const kr = v => tall(v) + " kr";
 const pst = v => Math.round(v * 100) + " %";
-/** Nåverdien som vises: etter rente når valget trenger lån ut over rammen (gruppas valg 17.11), ellers casens nåverdi. */
-const nvVist = r => (r?.laan > 0 && r.nvEtterRente != null ? r.nvEtterRente : r?.nv ?? 0);
-const etterRente = r => (r?.laan > 0 ? h("span", { class: "etter-rente" }, "etter rente") : null);
+/**
+ * Nåverdien som vises: alltid casens nåverdi, også når valget trenger lån ut over rammen (gruppas valg 1.12, B 201 394).
+ * Oppgaveteksten holder finansieringskostnader utenfor nåverdien. Renten og nåverdien etter rente står som egne linjer
+ * i stripa i Resultater og i lånemodulen. Før 1.12 var hovedtallet nåverdien etter rente (gruppas valg 17.11, B 199 846).
+ */
+const nvVist = r => r?.nv ?? 0;
 const MAANEDER = ["Start", "Jan", "Feb", "Mar", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Des"];
 const FARGER = ["blaa", "gul", "rosa", "oransje", "gronn", "graa"];
 const FARGENAVN = { blaa: "blå", gul: "gul", rosa: "rosa", oransje: "oransje", gronn: "grønn", graa: "grå" };
@@ -207,13 +210,13 @@ function renderStripe(res) {
     const r = p.r;
     el.append(h("div", { class: "stripe-del", style: `--c: var(--${p.farge})` },
       h("div", { class: "navn" }, p.bilde, p.navn, p.merke),
-      h("div", { class: `nv tall ${nvVist(r) < 0 ? "minus" : ""}` }, kr(nvVist(r)), stor ? h("span", { class: `nv-etikett${r.laan > 0 ? " lang" : ""}` }, r.laan > 0 ? "nåverdi etter rente" : "nåverdi") : etterRente(r)),
+      h("div", { class: `nv tall ${nvVist(r) < 0 ? "minus" : ""}` }, kr(nvVist(r)), stor ? h("span", { class: "nv-etikett" }, "nåverdi") : null),
       h("div", { class: "rad" }, stor ? "Trenger underveis" : "Trenger", h("b", { class: "tall" }, kr(r.behov))),
       stor ? h("div", { class: "rad" }, "Netto, udiskontert", h("b", { class: "tall" }, kr(r.netto))) : null,
       ...(stor && r.laan > 0 ? [
-        h("div", { class: "rad" }, "Nåverdi før rente (casen)", h("b", { class: "tall" }, kr(r.nv))),
         h("div", { class: "rad" }, r.laanType === "fast" ? "Fast lån" : "Kassekreditt", h("b", { class: "tall minus" }, kr(r.laan))),
         h("div", { class: "rad" }, `Rente, ${pst(s.laanRente ?? 0)} p.a.`, h("b", { class: "tall minus" }, kr(r.rentekostnad))),
+        h("div", { class: "rad" }, "Nåverdi etter rente", h("b", { class: "tall" }, kr(r.nvEtterRente))),
       ] : []),
       statusTekst(r)));
   }
@@ -357,7 +360,7 @@ function renderRaadetFane(main, res) {
   const mnd = t => (t === 0 ? "før januar" : `i ${(s.maanedsnavn?.[t] ?? `måned ${t}`).toLowerCase()}`);
   const salV = v.type === "sal" ? salAv(v.id) : null;
   const alt = R.alle.filter(x => x.type !== "avstaa");
-  const hoyest = alt.reduce((a, b) => (nvVist(b) > nvVist(a) ? b : a), alt[0]); // det regel 3 velger: høyest verdi uansett ramme (etter rente)
+  const hoyest = alt.reduce((a, b) => (nvVist(b) > nvVist(a) ? b : a), alt[0]); // det regel 3 velger: høyest verdi uansett ramme
   const avstaar = v.type === "avstaa";
   // Ved avstå forklares tallene med den som gir mest av dem som holder rammen nå, ellers den som gir mest
   const x = avstaar ? (alt.filter(a => a.holderNaa).reduce((a, b) => (!a || b.nv > a.nv ? b : a), null) ?? hoyest) : v;
@@ -429,7 +432,7 @@ function renderRaadetFane(main, res) {
     fliser.push(maaler({ tittel: avstaar ? `Verdi for Sceneskift, ${x.navn}` : "Verdi for Sceneskift", stort: kr(x.nv), minus: x.nv < 0, farge: fl,
       fyll: Math.max(0, x.nv) / maks, strek: hoyest && hoyest.id !== x.id ? Math.max(0, nvVist(hoyest)) / maks : null,
       under: [lavLik ? "" : `${kr(x.nvLav)} ${vedLav}.`,
-        hoyest && hoyest.id !== x.id ? ` ${kortNavn(hoyest)} gir mest (streken), ${kr(nvVist(hoyest))}${hoyest.laan > 0 ? " etter rente på lånet" : ""}, men holder ikke rammen${hoyest.holderNaa ? ` ${vedLav}` : ""}.` : ""] }));
+        hoyest && hoyest.id !== x.id ? ` ${kortNavn(hoyest)} gir mest (streken), ${kr(nvVist(hoyest))}, men holder ikke rammen${hoyest.holderNaa ? ` ${vedLav}` : ""}.` : ""] }));
     if (ramme != null) {
       const topp = Math.max(ramme, x.behovLav, x.behov) * 1.08;
       const over = x.behov > ramme;
@@ -490,7 +493,7 @@ function renderRaadetFane(main, res) {
         a.type === "egen" ? h("span", { class: "merke varsel" }, "utenfor casen") : null,
         a.id === v.id ? h("span", { class: "merke raad-merke" }, "vårt råd") : null),
       h("div", { class: "valg-tall" },
-        h("span", {}, h("b", { class: `tall${nvVist(a) < 0 ? " minus" : ""}` }, kr(nvVist(a))), h("small", {}, a.laan > 0 ? "verdi etter rente" : "verdi")),
+        h("span", {}, h("b", { class: `tall${nvVist(a) < 0 ? " minus" : ""}` }, kr(nvVist(a))), h("small", {}, "verdi")),
         h("span", {}, h("b", { class: `tall${ramme != null && a.behov > ramme ? " minus" : ""}` }, kr(a.behov)), h("small", {}, "må ha klart"))),
       sal ? h("p", { class: "valg-leie" }, leieType(sal)) : null,
       h("p", { class: "valg-linjer" }, ...linjer.flatMap((l, i) => (i ? [" ", l] : [l]))));
@@ -846,7 +849,7 @@ function fyllRaad(boks) {
       h("div", { class: "regel-nr" }, `Regel ${r.nr}`),
       h("div", { class: "regel-tekst" }, h("b", {}, r.navn), h("span", { class: "svak" }, r.krav)),
       h("div", { class: "regel-valg" }, chip(r.valg),
-        h("span", { class: "liten svak tall" }, r.valg.type === "avstaa" ? "ingen av salene tåler alle scenarioene" : `nåverdi ${kr(nvVist(r.valg))}${r.valg.laan > 0 ? " etter rente" : ""}, trenger ${kr(r.valg.behov)}${over ? ", over rammen" : ""}`)));
+        h("span", { class: "liten svak tall" }, r.valg.type === "avstaa" ? "ingen av salene tåler alle scenarioene" : `nåverdi ${kr(nvVist(r.valg))}, trenger ${kr(r.valg.behov)}${over ? ", over rammen" : ""}`)));
   };
   const naaTekst = `${pst(s.etterspoerselsfaktor ?? 1)} salg og ${kr(s.pakke)} per konsert${sc ? ` (${sc.navn})` : " (egne verdier)"}`;
 
@@ -913,7 +916,7 @@ function fyllResultater(innhold, res) {
 
   // Merknader og forklaringen av stripa. Uten merknader og uten Forklaringer er seksjonen skjult i CSS.
   innhold.append(h("section", { class: "seksjon merknader" },
-    fork("p", "ingress", "Stripa øverst viser nåverdi med 4 % realrente per år, og det største beløpet Sceneskift ligger ute med underveis, målt ved månedsslutt. Avstå gir null i begge. Ligger behovet over rammen, vises lånet som trengs (det saldoen ligger under rammen, som en kassekreditt) og renten på det. Renten holdes utenfor nåverdien, slik casen krever, og vises som egen linje. Når du ruller nedover, krymper stripa til navn, nåverdi og om rammen holder."),
+    fork("p", "ingress", "Stripa øverst viser nåverdi med 4 % realrente per år, og det største beløpet Sceneskift ligger ute med underveis, målt ved månedsslutt. Avstå gir null i begge. Ligger behovet over rammen, vises lånet som trengs (det saldoen ligger under rammen, som en kassekreditt) og renten på det. Renten holdes utenfor nåverdien, slik casen krever. Nåverdien øverst er casens, og renten og nåverdien etter rente står som egne linjer under. Når du ruller nedover, krymper stripa til navn, nåverdi og om rammen holder."),
     res.blandet ? h("p", { class: "varsel" }, `Egen plan bruker ${res.egen.salerIBruk.map(id => salAv(id)?.navn).join(" og ")}. Casen sier at avtalene gjelder hele programmet, så en blanding krever at utleierne godtar enkeltkonserter. Vis det som et alternativ Maja kan ta opp før signering, ikke som et tilbud som finnes.`) : null,
     lokaleeffektMerknad(), utvidelserMerknad()));
 
@@ -976,7 +979,7 @@ function konsekvenstabell(res) {
     const over = s.ramme != null && r.behov > s.ramme;
     return h("td", { class: `hoyre ${hodeKlasse(sc)}` },
       h("div", { class: `tall nv-celle ${nvVist(r) < 0 ? "minus" : ""}` }, kr(nvVist(r))),
-      h("div", { class: `liten tall ${over ? "minus" : "svak"}` }, r.behov ? `trenger ${tall(r.behov)}${over ? ", over rammen, nåverdi etter rente" : ""}` : "trenger 0"));
+      h("div", { class: `liten tall ${over ? "minus" : "svak"}` }, r.behov ? `trenger ${tall(r.behov)}${over ? ", over rammen" : ""}` : "trenger 0"));
   };
   const rader = [
     ...d.saler.map(x => ({ navn: `Alt i ${salTittel(x)}`, farge: fargeFor(x), hent: r => r.altI[x.id] })),
@@ -1009,7 +1012,7 @@ function laanModul(res) {
   const medLaan = hd.map(a => ({ ...a, r: a.hent(s) })).filter(a => a.r.laan > 0);
   const sek = h("section", { class: "seksjon laanmodul", id: "laan", "data-meny": "Lån" },
     h("h2", {}, "Lån ut over rammen ", h("span", { class: "merke varsel" }, "utenfor casen")),
-    fork("p", "ingress", `Casen sier at rammen på ${kr(s.ramme ?? 0)} er et krav. Her ser dere hva det koster å låne det som mangler. Kassekreditten er den samme som i arbeidsboka (Kontantstrøm rad 33 til 48, Resultater del 7 og Usikkerhet del 7). Fast lån finnes bare her. Når et valg trenger lån, viser siden nåverdien etter rente. Selve lånet (inn og tilbake) holdes utenfor nåverdien, bare renten trekkes fra.`));
+    fork("p", "ingress", `Casen sier at rammen på ${kr(s.ramme ?? 0)} er et krav. Her ser dere hva det koster å låne det som mangler. Kassekreditten er den samme som i arbeidsboka (Kontantstrøm rad 33 til 48, Resultater del 7 og Usikkerhet del 7). Fast lån finnes bare her. Hovedtallet i Konsertplan er casens nåverdi, fordi casen holder finansieringskostnader utenfor nåverdien. Kortene under sammenligner den med nåverdien etter rente. Selve lånet (inn og tilbake) er ikke med i noen av dem, bare renten trekkes fra.`));
   if (s.ramme == null || !medLaan.length) {
     sek.append(h("p", { class: "naa-linje svak" }, s.ramme == null ? "Ingen ramme satt, så ingen trenger lån." : "Ingen av valgene trenger lån med forutsetningene nå."));
     return sek;
@@ -1040,18 +1043,26 @@ function laanModul(res) {
     h("label", { class: "felt" }, h("span", {}, "Rente per år, vår antakelse"),
       h("div", { class: "prosentfelt" }, h("input", { type: "number", min: 0, step: 1, value: Math.round((s.laanRente ?? 0) * 1000) / 10, onchange: e => sett("laanRente", Math.max(0, Number(e.target.value) || 0) / 100) }), h("span", { class: "svak" }, "%")))));
 
-  // Sammenligning: kassekreditt mot fast lån, med nåverdien før og etter rente
+  // Sammenligning: casen (uten lån, hovedtallet) mot kassekreditt og fast lån (gruppas valg 1.12)
   const fastNavn = `Fast lån fra ${mndNavn(fl.laanStart ?? 0).toLowerCase()}`;
+  const casekort = h("div", { class: "kort laan-kort laan-casen", style: `--c: var(--${valgt.farge ?? "graa"})` },
+    h("h3", {}, "Casen, uten lån", h("span", { class: "merke" }, "hovedtallet")),
+    h("div", { class: "stor tall" }, kr(r.nv)), h("div", { class: "stor-etikett" }, "nåverdi"),
+    h("dl", {}, h("dt", {}, "Trenger underveis"), h("dd", { class: "tall" }, kr(r.behov)),
+      h("dt", {}, "Over rammen"), h("dd", { class: "tall minus" }, kr(Math.max(0, r.behov - (s.ramme ?? 0)))),
+      h("dt", {}, "Rente i alt"), h("dd", { class: "tall" }, kr(0))),
+    h("p", { class: "liten" }, "Tallet som står øverst i Konsertplan og i arbeidsboka. Casen holder finansieringskostnader utenfor nåverdien, og rammen er et krav, så valget går ikke uten lån."));
   const kort = (navn, x, i_bruk, tekst) => h("div", { class: `kort laan-kort${i_bruk ? " i-bruk" : ""}`, style: `--c: var(--${valgt.farge ?? "graa"})` },
     h("h3", {}, navn, i_bruk ? h("span", { class: "merke raad-merke" }, "brukes nå") : null),
     h("div", { class: "stor tall" }, kr(x.nvEtterRente)), h("div", { class: "stor-etikett" }, "nåverdi etter rente"),
-    h("dl", {}, h("dt", {}, "Nåverdi før rente (casen)"), h("dd", { class: "tall" }, kr(x.nv)),
+    h("dl", {}, h("dt", {}, "Mot casen"), h("dd", { class: "tall minus" }, tall(Math.round(x.nvEtterRente) - Math.round(x.nv)) + " kr"),
       h("dt", {}, "Største lån"), h("dd", { class: "tall" }, kr(x.laan)),
       h("dt", {}, "Måneder med lån"), h("dd", { class: "tall" }, String(x.maanederMedLaan)),
       h("dt", {}, "Rente i alt"), h("dd", { class: "tall minus" }, kr(x.rentekostnad))),
     h("p", { class: "liten" }, tekst));
   const forskjell = kk.nvEtterRente - fl.nvEtterRente;
   sek.append(h("div", { class: "kort-rad" },
+    casekort,
     kort("Kassekreditt", kk, (s.laanType ?? "kassekreditt") !== "fast", "Lån bare det som mangler hver måned. Betales ned av seg selv når oppgjørene kommer."),
     kort(fastNavn, fl, s.laanType === "fast", `${kr(fl.laanBelop)} tas opp ${fl.laanStart === 0 ? "før januar" : `ved slutten av ${mndNavn(fl.laanStart).toLowerCase()}`} og betales tilbake ved slutten av ${mndNavn(fl.laanSlutt).toLowerCase()}.${fl.restKreditt > 0 ? ` Det lånet ikke dekker (inntil ${kr(fl.restKreditt)}), går på kassekreditt.` : ""}`)),
     h("p", { class: "naa-linje" }, Math.abs(forskjell) < 1 ? "De to gir samme nåverdi etter rente." :
@@ -1121,7 +1132,7 @@ function salKort(s, res) {
         h("input", { type: "text", value: s.navn, "aria-label": "Navn på salen", onchange: e => endre("navn", e.target.value.trim() || s.navn) }),
         h("select", { "aria-label": "Farge", onchange: e => endre("farge", e.target.value) }, ...FARGER.map(f => h("option", { value: f, selected: f === s.farge }, FARGENAVN[f]))),
         s.kunHelSesong ? h("span", { class: "merke" }, "kun hel sesong") : null),
-      h("p", { class: "liten svak" }, `Alt i denne salen: nåverdi ${kr(nvVist(r))}${r.laan > 0 ? " etter rente på lånet" : ""}, trenger ${kr(r.behov)}.`, fork("span", "", ` ${brukt ? `Valgt på ${brukt} ${brukt === 1 ? "konsert" : "konserter"} i egen plan.` : "Ikke valgt på noen konsert i egen plan."}`)),
+      h("p", { class: "liten svak" }, `Alt i denne salen: nåverdi ${kr(nvVist(r))}, trenger ${kr(r.behov)}.`, fork("span", "", ` ${brukt ? `Valgt på ${brukt} ${brukt === 1 ? "konsert" : "konserter"} i egen plan.` : "Ikke valgt på noen konsert i egen plan."}`)),
       h("div", { class: "felt-rad" },
         kapFelt("staa", "Stående, plasser"), kapFelt("sitte", "Sittende, plasser"),
         h("label", { class: "avkryss" }, h("input", { type: "checkbox", checked: !!s.sitteAntatt, onchange: e => endre("sitteAntatt", e.target.checked) }), "Sitteplasser er antatt"),

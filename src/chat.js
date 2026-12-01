@@ -63,7 +63,7 @@ function slikRegnesDet(s) {
       `Utvidelse utenfor casen, gruppas antakelse. Casen sier at rammen er et krav. Arbeidsboka regner den samme kassekreditten i Kontantstrøm (rad 33 til 48), Resultater del 7 og Usikkerhet del 7. Fast lån finnes bare i Konsertplan. Går kontoen lenger ned enn rammen ved et månedsslutt, må det som mangler lånes. ` +
       `Lånetypen nå er ${s.laanType === "fast" ? `fast lån, tatt opp ${s.laanStart ? `ved slutten av måned ${s.laanStart}` : "før januar"} og betalt tilbake når kontoen er innenfor rammen igjen (eller i måneden gruppa har valgt). Det et fast lån ikke dekker, går på kassekreditt` : "kassekreditt: det som mangler hver måned lånes den måneden, og lånet betales ned av seg selv når oppgjørene kommer"}. ` +
       `Renten er ${lr} % per år og regnes per måned: lånet den måneden ganger ${lr} % delt på 12. Rentekostnaden er summen av månedene. ` +
-      `Når et valg trenger lån, er verdien som vises i Konsertplan verdi etter rente: rentene trukket fra, regnet om til dagens kroner. Lånebeløpet selv (inn og tilbake) er ikke med i verdien. Tallene per måned står i laan_per_maaned for hvert valg. ` +
+      `Verdien som vises i Konsertplan er alltid casens verdi, også når et valg trenger lån, fordi casen holder finansieringskostnader utenfor nåverdien. Verdi etter rente (rentene trukket fra, regnet om til dagens kroner) står for seg selv i verdi_etter_rente_kr, og nevnes bare når Maja spør om lånet. Lånebeløpet selv (inn og tilbake) er ikke med i noen av dem. Tallene per måned står i laan_per_maaned for hvert valg. ` +
       `Lånet gjør et valg mulig, men ikke tryggere: blir salget lavere, må lånet bli større.`,
   };
 }

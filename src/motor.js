@@ -333,9 +333,10 @@ export function beslutningsregler(sesong, saler, program) {
   const holder = r => r.holderRammen !== false;
   const naa = hd.map(x => ({ ...x, r: x.hent(sesong),
                              iAlle: scenarioer.every(sc => holder(x.hent(velgScenario({ ...sesong }, sc)))) }));
-  // Rangeres etter nåverdi etter rente (lik nåverdien når handlingen holder rammen, så regel 1 og 2 er som før)
+  // Rangeres etter casens nåverdi, som er hovedtallet (gruppas valg 1.12). Renten på lån over rammen er utenfor
+  // nåverdien, slik casen krever. Før 1.12 rangerte regel 3 etter nåverdi etter rente (samme svar i casen: B)
   const nvR = r => r.nvEtterRente ?? r.nv;
-  const beste = liste => liste.reduce((a, b) => (nvR(b.r) > nvR(a.r) ? b : a));
+  const beste = liste => liste.reduce((a, b) => (b.r.nv > a.r.nv ? b : a));
   const regel = (nr, navn, krav, filter) => {
     const kandidater = naa.filter(filter);
     const v = beste(kandidater);
