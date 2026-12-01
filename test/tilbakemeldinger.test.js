@@ -50,11 +50,20 @@ test("valg som holder rammen har ingen lån og samme nåverdi etter rente", () =
   assert.equal(r0(C.nvEtterRente), r0(C.nv));
 });
 
-test("regel 3 (uten ramme) velger B med nåverdi etter rente", () => {
+test("regel 3 (uten ramme) velger B: casens nåverdi 201 394, etter rente 199 846", () => {
   const d = standardSesong();
   const r = beslutningsregler(d.sesong, d.saler, d.program);
   assert.equal(r[2].valg.id, "B");
+  assert.equal(r0(r[2].valg.nv), 201394);
   assert.equal(r0(r[2].valg.nvEtterRente), 199846);
+});
+
+test("regel 3 rangerer etter casens nåverdi, ikke etter rente (gruppas valg 1.12)", () => {
+  // Med 300 % lånerente faller B etter rente (162 695) under C (173 787). Regel 3 velger likevel B, fordi
+  // finansieringskostnader holdes utenfor nåverdien. Før 1.12 ga dette C.
+  const { d, res } = med({ laanRente: 3 });
+  assert.ok(res.altI.B.nvEtterRente < res.altI.C.nv);
+  assert.equal(beslutningsregler(d.sesong, d.saler, d.program)[2].valg.id, "B");
 });
 
 test("ekstra markedsføring 12 000 kr for sesongen: 1 000 kr per konsert måneden før, netto 12 000 lavere", () => {

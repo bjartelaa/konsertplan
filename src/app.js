@@ -1043,15 +1043,15 @@ function laanModul(res) {
     h("label", { class: "felt" }, h("span", {}, "Rente per år, vår antakelse"),
       h("div", { class: "prosentfelt" }, h("input", { type: "number", min: 0, step: 1, value: Math.round((s.laanRente ?? 0) * 1000) / 10, onchange: e => sett("laanRente", Math.max(0, Number(e.target.value) || 0) / 100) }), h("span", { class: "svak" }, "%")))));
 
-  // Sammenligning: casen (uten lån, hovedtallet) mot kassekreditt og fast lån (gruppas valg 1.12)
+  // Sammenligning: uten lån (casens nåverdi, hovedtallet) mot kassekreditt og fast lån (gruppas valg 1.12)
   const fastNavn = `Fast lån fra ${mndNavn(fl.laanStart ?? 0).toLowerCase()}`;
   const casekort = h("div", { class: "kort laan-kort laan-casen", style: `--c: var(--${valgt.farge ?? "graa"})` },
-    h("h3", {}, "Casen, uten lån", h("span", { class: "merke" }, "hovedtallet")),
+    h("h3", {}, "Uten lån", h("span", { class: "merke" }, "hovedtallet")),
     h("div", { class: "stor tall" }, kr(r.nv)), h("div", { class: "stor-etikett" }, "nåverdi"),
     h("dl", {}, h("dt", {}, "Trenger underveis"), h("dd", { class: "tall" }, kr(r.behov)),
       h("dt", {}, "Over rammen"), h("dd", { class: "tall minus" }, kr(Math.max(0, r.behov - (s.ramme ?? 0)))),
       h("dt", {}, "Rente i alt"), h("dd", { class: "tall" }, kr(0))),
-    h("p", { class: "liten" }, "Tallet som står øverst i Konsertplan og i arbeidsboka. Casen holder finansieringskostnader utenfor nåverdien, og rammen er et krav, så valget går ikke uten lån."));
+    h("p", { class: "liten" }, "Tallet som står øverst i Konsertplan. Casen holder finansieringskostnader utenfor nåverdien. Rammen er et krav i casen, så valget går ikke uten lån."));
   const kort = (navn, x, i_bruk, tekst) => h("div", { class: `kort laan-kort${i_bruk ? " i-bruk" : ""}`, style: `--c: var(--${valgt.farge ?? "graa"})` },
     h("h3", {}, navn, i_bruk ? h("span", { class: "merke raad-merke" }, "brukes nå") : null),
     h("div", { class: "stor tall" }, kr(x.nvEtterRente)), h("div", { class: "stor-etikett" }, "nåverdi etter rente"),
