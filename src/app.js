@@ -60,6 +60,14 @@ function oppdater() { lagre(); render(); }
 
 /* ---------- Oppstart ---------- */
 function init() {
+  // Åpnet fra presentasjonen med ?nullstill=1: start fra casen hver gang. Parameteren tas ut av adressen,
+  // så å laste siden på nytt eller gå tilbake hit ikke sletter endringer gjort etterpå
+  const sok = new URLSearchParams(location.search);
+  if (sok.get("nullstill") === "1") {
+    slettLokalt();
+    sok.delete("nullstill");
+    history.replaceState(null, "", location.pathname + (sok.toString() ? "?" + sok : "") + location.hash);
+  }
   state.data = lesLokalt() ?? standardSesong();
   try { state.forklar = localStorage.getItem(FORKLAR_NOKKEL) === "1"; } catch { /* uten lager */ }
   if (/[?&]forklar=1/.test(location.search)) state.forklar = true;
