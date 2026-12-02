@@ -1467,6 +1467,19 @@ function init() {
   try { state.forklar = localStorage.getItem(FORKLAR_NOKKEL) === "1"; } catch { /* uten lager */ }
   if (/[?&]forklar=1/.test(location.search)) state.forklar = true;
   reparer();
+  // ?blanding=1 (fra «Takk for oss» i presentasjonen): legg inn beste blanding i programmet, som knappen gjør.
+  // Tas ut av adressen som nullstill, så endringer etterpå overlever omlasting
+  const sokB = new URLSearchParams(location.search);
+  if (sokB.get("blanding") === "1") {
+    const b = besteBlanding(state.data.sesong, state.data.saler, state.data.program);
+    if (b) {
+      state.data.program.forEach((k, i) => { k.salId = b.valg[i].salId; k.oppsett = b.valg[i].oppsett; });
+      state.besteBlanding = blandingNokkel();
+      lagre();
+    }
+    sokB.delete("blanding");
+    history.replaceState(null, "", location.pathname + (sokB.toString() ? "?" + sokB : "") + location.hash);
+  }
   document.getElementById("sesongnavn").addEventListener("change", e => { state.data.sesong.navn = e.target.value.trim() || SESONG_2027.navn; oppdater(); });
   document.getElementById("knapp-lagre").addEventListener("click", () => {
     const navn = (state.data.sesong.navn || "sesong").replace(/[^\wæøåÆØÅ-]+/g, "-").toLowerCase();
