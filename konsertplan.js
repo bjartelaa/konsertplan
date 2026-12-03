@@ -3035,7 +3035,7 @@ function renderSpor() {
         h("thead", {}, h("tr", {}, h("th", {}, "Konsert"), ...kolonner.map(([, navn]) => h("th", { class: "hoyre" }, navn)))),
         h("tbody", {}, ...b.perKonsert.map((x, i) => {
           const k = d.program[i];
-          return h("tr", {}, h("td", {}, h("b", {}, k?.artist ?? `Konsert ${x.nr}`), h("div", { class: "liten svak" }, MAANEDER[k?.maaned] ?? "")),
+          return h("tr", {}, h("td", {}, h("div", { class: "spor-konsert" }, h("span", { class: "spor-knr" }, `K${x.nr ?? i + 1}`), h("div", {}, h("b", {}, k?.artist ?? `Konsert ${x.nr}`), h("div", { class: "liten svak" }, MAANEDER[k?.maaned] ?? "")))),
             ...kolonner.map(([key, , godt]) => celle(godt, a.perKonsert[i][key] ?? 0, x[key] ?? 0)));
         })),
         h("tfoot", {}, h("tr", {}, h("td", {}, h("b", {}, "Sum")),

@@ -1077,3 +1077,5 @@ body.spor-aapen { overflow: hidden; }
 .spor-bro { max-width: 860px; }
 .spor-bro { overflow-x: auto; }
 @media (max-width: 640px) { .spor-bro svg { min-width: 620px; } }
+.spor-konsert { display: flex; align-items: baseline; gap: .55em; }
+.spor-knr { flex: 0 0 2.1em; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--blekk-svak); }
