@@ -1536,7 +1536,13 @@ function init() {
     if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
     e.preventDefault(); vekslFullskjerm();
   });
-  document.getElementById("gaffarull").addEventListener("click", () => aapneChat());
+  document.getElementById("gaffarull").addEventListener("click", e => {
+    // Tapen tar én runde før chatten åpnes (ikke ved redusert bevegelse)
+    const rull = e.currentTarget;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || rull.classList.contains("snurr")) { aapneChat(); return; }
+    rull.classList.add("snurr");
+    setTimeout(() => { rull.classList.remove("snurr"); aapneChat(); }, 450);
+  });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && state.spor) { lukkSpor(); return; } if (e.key === "Escape" && state.chatAapen) lukkChat(); });
   // Åpnet fra presentasjonen (MET3): vis lenke tilbake. Maja ser den ikke
   if (new URLSearchParams(location.search).get("fra") === "presentasjon") {

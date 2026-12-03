@@ -787,7 +787,11 @@ span.chip.egne { display: inline-flex; align-items: center; background: var(--fl
   clip-path: polygon(0 8%, 5px 26%, 1px 47%, 6px 66%, 2px 86%, 4px 100%, 100% 100%, 100% 0);
   transition: transform .35s cubic-bezier(.3, .7, .3, 1), padding .35s cubic-bezier(.3, .7, .3, 1);
 }
-.gaffarull:hover .rull { transform: rotate(-50deg); }
+/* 3D-tape (Livespec-modellen Tape.glb, rendret i 24 bilder over en halv velt). Snurrer ved hover, og én runde før chatten åpnes */
+.gaffarull .rull-3d { --s: 78px; width: var(--s); height: var(--s); background: url("../img/gaffarull.webp") 0 0 / calc(var(--s) * 24) var(--s) no-repeat; }
+@keyframes gaffa-snurr { from { background-position-x: 0; } to { background-position-x: calc(var(--s) * -24); } }
+.gaffarull:hover .rull-3d { animation: gaffa-snurr .9s steps(24) infinite; }
+.gaffarull.snurr .rull-3d { animation: gaffa-snurr .45s steps(24) 1; }
 .gaffarull:hover .teip { padding-left: 26px; }
 .gaffarull:focus-visible { outline: none; }
 .gaffarull:focus-visible .rull { border-radius: 50%; outline: 3px solid var(--blaa); outline-offset: 3px; }
@@ -839,7 +843,7 @@ body.chat-aapen .gaffarull { opacity: 0; pointer-events: none; transform: transl
   .maaler-tall { font-size: 26px; }
   .faner button { padding: 10px 13px 11px; font-size: 15px; }
   .gaffarull { right: 12px; bottom: 12px; }
-  .gaffarull .rull { width: 62px; height: 62px; }
+  .gaffarull .rull-3d { --s: 62px; }
   .gaffarull .teip { font-size: 17px; margin-top: 30px; margin-right: -24px; padding-right: 32px; }
   .trekk summary { padding: 13px 16px; }
   .trekk-innhold { padding: 2px 14px 16px; }
@@ -852,7 +856,7 @@ body.chat-aapen .gaffarull { opacity: 0; pointer-events: none; transform: transl
 }
 @media (prefers-reduced-motion: reduce) {
   .gaffarull .rull, .gaffarull .teip, .chatpanel, .gaffarull { transition: none !important; }
-  .gaffarull:hover .rull { transform: none; }
+  .gaffarull:hover .rull-3d, .gaffarull.snurr .rull-3d { animation: none; }
 }
 
 /* Toppkortet litt lavere, så nøkkeltallene kommer høyere opp */
