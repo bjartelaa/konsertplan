@@ -462,7 +462,7 @@ function lokaleeffektGrense(sesong, saler, program, salId, motId) {
  *   lavFoer     etterspørselsfaktoren regelen tester ved lav etterspørsel, før og nå (80 %, eller salget hvis lavere)
  */
 /**
- * Sesongen samlet for én plan, satt opp som en resultatoppstilling (Spor endringen, steg 3 og 4. Petter og Bjarte 3.12.2026).
+ * Sesongen samlet for én plan, satt opp som en resultatoppstilling (Spor endringen, steg 2 og 3. Petter og Bjarte 3.12.2026).
  * Summerer betalingslinjene fra beregnPlan, så summen er nøyaktig netto. Billettoppgjøret deles i inntekt (antall × pris) og gebyr.
  * Kostnader er negative. Ingen nye regler: dette er de samme betalingene som Kontantstrøm, uten diskontering.
  */
@@ -911,7 +911,7 @@ function tegnBidrag(svg, serier, etiketter) {
 }
 
 /**
- * Resultatbro (vannfall): fra «start» via endringene i hver linje til «slutt». Spor endringen, steg 4 (3.12.2026).
+ * Resultatbro (vannfall): fra «start» via endringene i hver linje til «slutt». Spor endringen, steg 3 (3.12.2026).
  * deler = [{ navn, verdi }] med fortegn (pluss er bra for Sceneskift). start og slutt = { navn, verdi }.
  */
 function tegnBro(svg, start, deler, slutt) {
@@ -3071,14 +3071,14 @@ function renderSpor() {
   };
   const oppRad = (r, v0, v1, godt = true, kl = "") => h("tr", { class: kl },
     h("td", {}, r.bunn ? h("b", {}, r.navn) : r.navn, r.under ? h("div", { class: "liten svak" }, r.under(ob)) : null),
-    lik ? null : h("td", { class: "hoyre tall" }, tall(v0)),
     h("td", { class: "hoyre tall" }, r.bunn || r.sum ? h("b", {}, tall(v1)) : tall(v1)),
+    lik ? null : h("td", { class: "hoyre tall" }, tall(v0)),
     lik ? null : h("td", { class: "hoyre" }, endring(v0, v1, godt)),
     lik ? null : h("td", { class: "hoyre liten svak tall" }, prosent(v0, v1)));
   const kolonnerOpp = lik ? 2 : 5;
   const oppTabell = h("div", { class: "tabellramme" }, h("table", { class: "spor-tabell spor-oppstilling" },
     h("thead", {}, h("tr", {}, h("th", {}, "Kroner, hele sesongen"),
-      lik ? null : h("th", { class: "hoyre" }, foerNavn), h("th", { class: "hoyre" }, lik ? "Casen" : "Nå"),
+      h("th", { class: "hoyre" }, lik ? "Casen" : "Nå"), lik ? null : h("th", { class: "hoyre" }, foerNavn),
       lik ? null : h("th", { class: "hoyre" }, "Endring"), lik ? null : h("th", { class: "hoyre" }, "Endring i %"))),
     h("tbody", {},
       ...OPPSTILLING.map(r => r.del
@@ -3089,7 +3089,7 @@ function renderSpor() {
       oppRad({ navn: "Finansieringsbehov" }, oa.behov, ob.behov, false))));
   const sesongInnhold = [
     h("p", { class: "spor-tekst" }, `${valgtNavn}. Alle betalingene i sesongen lagt sammen, satt opp som en resultatoppstilling: inntektene, kostnadene og det som blir igjen. `,
-      lik ? "Kostnadene står med minus." : `Kolonnene er ${foerNavn.toLowerCase()}, nå og endringen, som i en kvartalsrapport. Kostnadene står med minus, så en rød endring betyr mindre igjen.`),
+      lik ? "Kostnadene står med minus." : `Kolonnene er nå, ${foerNavn.toLowerCase()} og endringen, som i en kvartalsrapport. Kostnadene står med minus, så en rød endring betyr mindre igjen.`),
     oppTabell,
     h("p", { class: "liten svak" }, "Modellen regner betalinger, ikke regnskap: tallene er det som går inn og ut av kontoen i sesongen. Nåverdien er de samme betalingene diskontert til tidspunkt null, så den er litt lavere enn summen."),
   ];
@@ -3205,9 +3205,9 @@ function renderSpor() {
   flate.kontroll.tegn();
   flate.querySelector(".spor-kjede").replaceChildren(
     steg(1, "Forutsetningen", h("p", { class: "spor-tekst" }, lik ? `${def.navn} står på ${def.vis(sp.til)}, som i casen. Dra i glideren for å se hva som skjer. Verdien endres også under Forutsetninger.` : `${def.navn} går fra ${def.vis(sp.fra)} i casen til ${def.vis(sp.til)}. Verdien står også slik under Forutsetninger.`), h("p", { class: "spor-tekst svak" }, SPOR_HVORFOR[def.felt] ?? ""), h("p", { class: andre.length ? "spor-merk" : "liten svak" }, andreTekst)),
-    steg(2, "Hver konsert", ...konsertInnhold),
-    steg(3, "Hele sesongen", ...sesongInnhold),
-    steg(4, lik ? "Fra casen til nå" : `Fra ${foerNavn.toLowerCase()} til nå`, ...broInnhold),
+    steg(2, "Hele sesongen", ...sesongInnhold),
+    steg(3, lik ? "Fra casen til nå" : `Fra ${foerNavn.toLowerCase()} til nå`, ...broInnhold),
+    steg(4, "Hver konsert", ...konsertInnhold),
     steg(5, "Måned for måned", ...mndInnhold),
     steg(6, "Resultatet for hver sal", resTabell),
     steg(7, "Rådet", ...raadInnhold));

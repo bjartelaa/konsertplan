@@ -117,7 +117,7 @@ export function tegnBidrag(svg, serier, etiketter) {
 }
 
 /**
- * Resultatbro (vannfall): fra «start» via endringene i hver linje til «slutt». Spor endringen, steg 4 (3.12.2026).
+ * Resultatbro (vannfall): fra «start» via endringene i hver linje til «slutt». Spor endringen, steg 3 (3.12.2026).
  * deler = [{ navn, verdi }] med fortegn (pluss er bra for Sceneskift). start og slutt = { navn, verdi }.
  */
 export function tegnBro(svg, start, deler, slutt) {

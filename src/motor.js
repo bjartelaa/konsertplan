@@ -457,7 +457,7 @@ export function lokaleeffektGrense(sesong, saler, program, salId, motId) {
  *   lavFoer     etterspørselsfaktoren regelen tester ved lav etterspørsel, før og nå (80 %, eller salget hvis lavere)
  */
 /**
- * Sesongen samlet for én plan, satt opp som en resultatoppstilling (Spor endringen, steg 3 og 4. Petter og Bjarte 3.12.2026).
+ * Sesongen samlet for én plan, satt opp som en resultatoppstilling (Spor endringen, steg 2 og 3. Petter og Bjarte 3.12.2026).
  * Summerer betalingslinjene fra beregnPlan, så summen er nøyaktig netto. Billettoppgjøret deles i inntekt (antall × pris) og gebyr.
  * Kostnader er negative. Ingen nye regler: dette er de samme betalingene som Kontantstrøm, uten diskontering.
  */
