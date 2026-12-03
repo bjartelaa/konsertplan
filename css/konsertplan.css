@@ -1060,3 +1060,20 @@ body.spor-aapen { overflow: hidden; }
   .spor-kontroll-navn { display: none; }
   .spor-kontroll-glider { flex-basis: 100%; max-width: none; }
 }
+
+/* Spor endringen, steg 3 og 4: sesongen samlet og resultatbroen (3.12.2026) */
+.spor-oppstilling tr.spor-del td { padding-top: 14px; font-size: 12.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--blekk-svak); border-bottom: 1px solid var(--strek); }
+.spor-oppstilling tr.spor-sum td { border-top: 1px solid var(--strek); font-weight: 600; }
+.spor-oppstilling tr.spor-bunnlinje td { border-top: 2px solid var(--blekk); border-bottom: 2px solid var(--blekk); font-size: 16px; background: rgba(29, 36, 51, .03); }
+.spor-bro { margin: 10px 0 6px; }
+.figur .bro-total { fill: var(--blekk); }
+.figur .bro-opp { fill: var(--pluss); }
+.figur .bro-ned { fill: var(--minus); }
+.figur .bro-kobling { stroke: var(--blekk); stroke-opacity: .35; stroke-dasharray: 4 4; }
+.figur .bro-verdi { font-size: 14px; font-weight: 700; fill: var(--blekk); }
+.figur .bro-verdi.pluss { fill: var(--pluss); }
+.figur .bro-verdi.minus { fill: var(--minus); }
+.figur .bro-total-navn { font-weight: 700; fill: var(--blekk); }
+.spor-bro { max-width: 860px; }
+.spor-bro { overflow-x: auto; }
+@media (max-width: 640px) { .spor-bro svg { min-width: 620px; } }

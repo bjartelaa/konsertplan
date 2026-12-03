@@ -115,3 +115,48 @@ export function tegnBidrag(svg, serier, etiketter) {
   hoverLag(svg, P, W, etiketter.map((e, i) => ({ x: P.x1 + gruppe * (i + 0.5), venstre: P.x1 + gruppe * i, hoyre: P.x1 + gruppe * (i + 1), tittel: `Bidrag, konsert ${e}`,
     rader: serier.map(s => ({ navn: s.navn, farge: s.farge, verdi: s.verdier[i] ?? 0 })) })));
 }
+
+/**
+ * Resultatbro (vannfall): fra «start» via endringene i hver linje til «slutt». Spor endringen, steg 4 (3.12.2026).
+ * deler = [{ navn, verdi }] med fortegn (pluss er bra for Sceneskift). start og slutt = { navn, verdi }.
+ */
+export function tegnBro(svg, start, deler, slutt) {
+  svg.replaceChildren();
+  const W = 900, H = 360;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const P = { x1: 90, x2: W - 24, y1: 34, y2: H - 58 };
+  const sopler = [start.verdi, slutt.verdi, 0];
+  let lop = start.verdi;
+  for (const d of deler) { lop += d.verdi; sopler.push(lop); }
+  const spenn = Math.max(...sopler) - Math.min(...sopler);
+  const steg = stegFor(spenn || 1);
+  const ymin = Math.floor(Math.min(...sopler) / steg) * steg;
+  const ymax = pent(Math.max(...sopler), steg) + (Math.max(...sopler) % steg === 0 ? steg : 0);
+  const sy = v => P.y2 - ((v - ymin) / (ymax - ymin)) * (P.y2 - P.y1);
+  for (let v = ymin; v <= ymax; v += steg) {
+    svg.appendChild(svgEl("line", { class: v === 0 ? "akse" : "rutenett", x1: P.x1, x2: P.x2, y1: sy(v), y2: sy(v) }));
+    svg.appendChild(svgEl("text", { class: "etikett", x: P.x1 - 10, y: sy(v) + 4, "text-anchor": "end" }, tallF(v)));
+  }
+  const soyler = [{ ...start, type: "total", fra: 0, til: start.verdi }];
+  lop = start.verdi;
+  for (const d of deler) { soyler.push({ ...d, type: d.verdi >= 0 ? "opp" : "ned", fra: lop, til: lop + d.verdi }); lop += d.verdi; }
+  soyler.push({ ...slutt, type: "total", fra: 0, til: slutt.verdi });
+  const n = soyler.length, gruppe = (P.x2 - P.x1) / n, bredde = Math.min(70, gruppe * 0.62);
+  soyler.forEach((s, i) => {
+    const cx = P.x1 + gruppe * (i + 0.5), x = cx - bredde / 2;
+    const y0 = sy(Math.max(s.fra, s.til)), y1 = sy(Math.min(s.fra, s.til));
+    svg.appendChild(svgEl("rect", { x, y: y0, width: bredde, height: Math.max(1.5, y1 - y0), rx: 2, class: `bro-${s.type}` }));
+    if (i < n - 1) {
+      const neste = P.x1 + gruppe * (i + 1.5) - bredde / 2;
+      svg.appendChild(svgEl("line", { class: "bro-kobling", x1: x + bredde, x2: neste, y1: sy(s.til), y2: sy(s.til) }));
+    }
+    const tekst = s.type === "total" ? tallF(s.til) : `${s.verdi > 0 ? "+" : "−"}${tallF(Math.abs(s.verdi))}`;
+    const over = s.type !== "ned" || y1 + 24 > P.y2;
+    svg.appendChild(svgEl("text", { class: `bro-verdi${s.type === "ned" ? " minus" : s.type === "opp" ? " pluss" : ""}`, x: cx, y: over ? y0 - 8 : y1 + 17, "text-anchor": "middle" }, tekst));
+    const ord = String(s.navn).split(" ");
+    const linje1 = ord.length > 1 && s.navn.length > 12 ? ord.slice(0, Math.ceil(ord.length / 2)).join(" ") : s.navn;
+    const linje2 = linje1 === s.navn ? "" : ord.slice(Math.ceil(ord.length / 2)).join(" ");
+    svg.appendChild(svgEl("text", { class: `etikett${s.type === "total" ? " bro-total-navn" : ""}`, x: cx, y: P.y2 + 22, "text-anchor": "middle" }, linje1));
+    if (linje2) svg.appendChild(svgEl("text", { class: "etikett", x: cx, y: P.y2 + 38, "text-anchor": "middle" }, linje2));
+  });
+}

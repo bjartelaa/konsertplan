@@ -461,6 +461,31 @@ function lokaleeffektGrense(sesong, saler, program, salId, motId) {
  *   valgFoer    det regelen valgte med verdien i casen, valgEtter med verdien nå (id)
  *   lavFoer     etterspørselsfaktoren regelen tester ved lav etterspørsel, før og nå (80 %, eller salget hvis lavere)
  */
+/**
+ * Sesongen samlet for én plan, satt opp som en resultatoppstilling (Spor endringen, steg 3 og 4. Petter og Bjarte 3.12.2026).
+ * Summerer betalingslinjene fra beregnPlan, så summen er nøyaktig netto. Billettoppgjøret deles i inntekt (antall × pris) og gebyr.
+ * Kostnader er negative. Ingen nye regler: dette er de samme betalingene som Kontantstrøm, uten diskontering.
+ */
+function sesongOppstilling(r, sesong) {
+  const sum = a => a.reduce((t, x) => t + x, 0);
+  const billetter = sum(r.perKonsert.map(k => k.n ?? 0));
+  const gebyr = billetter * (sesong.gebyr ?? 0);
+  const L = r.linjer;
+  const linjer = {
+    billettinntekt: sum(L.billetter) + gebyr,
+    gebyr: -gebyr,
+    bar: sum(L.bar),
+    utgift: sum(L.utgift),
+    pakke: sum(L.pakke),
+    leie: sum(L.leie),
+    uforutsett: sum(L.uforutsett),
+    markedsforing: sum(L.markedsforing),
+  };
+  const inntekter = linjer.billettinntekt + linjer.gebyr + linjer.bar;
+  const kostnader = linjer.utgift + linjer.pakke + linjer.leie + linjer.uforutsett + linjer.markedsforing;
+  return { billetter, pris: sesong.billettpris, linjer, inntekter, kostnader, netto: inntekter + kostnader, nv: r.nv, behov: r.behov };
+}
+
 function sporEndring(sesong, saler, program, felt, fraVerdi) {
   const foer = { ...sesong, [felt]: fraVerdi };
   const lavAv = lavSesong;
@@ -883,6 +908,51 @@ function tegnBidrag(svg, serier, etiketter) {
   });
   hoverLag(svg, P, W, etiketter.map((e, i) => ({ x: P.x1 + gruppe * (i + 0.5), venstre: P.x1 + gruppe * i, hoyre: P.x1 + gruppe * (i + 1), tittel: `Bidrag, konsert ${e}`,
     rader: serier.map(s => ({ navn: s.navn, farge: s.farge, verdi: s.verdier[i] ?? 0 })) })));
+}
+
+/**
+ * Resultatbro (vannfall): fra «start» via endringene i hver linje til «slutt». Spor endringen, steg 4 (3.12.2026).
+ * deler = [{ navn, verdi }] med fortegn (pluss er bra for Sceneskift). start og slutt = { navn, verdi }.
+ */
+function tegnBro(svg, start, deler, slutt) {
+  svg.replaceChildren();
+  const W = 900, H = 360;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const P = { x1: 90, x2: W - 24, y1: 34, y2: H - 58 };
+  const sopler = [start.verdi, slutt.verdi, 0];
+  let lop = start.verdi;
+  for (const d of deler) { lop += d.verdi; sopler.push(lop); }
+  const spenn = Math.max(...sopler) - Math.min(...sopler);
+  const steg = stegFor(spenn || 1);
+  const ymin = Math.floor(Math.min(...sopler) / steg) * steg;
+  const ymax = pent(Math.max(...sopler), steg) + (Math.max(...sopler) % steg === 0 ? steg : 0);
+  const sy = v => P.y2 - ((v - ymin) / (ymax - ymin)) * (P.y2 - P.y1);
+  for (let v = ymin; v <= ymax; v += steg) {
+    svg.appendChild(svgEl("line", { class: v === 0 ? "akse" : "rutenett", x1: P.x1, x2: P.x2, y1: sy(v), y2: sy(v) }));
+    svg.appendChild(svgEl("text", { class: "etikett", x: P.x1 - 10, y: sy(v) + 4, "text-anchor": "end" }, tallF(v)));
+  }
+  const soyler = [{ ...start, type: "total", fra: 0, til: start.verdi }];
+  lop = start.verdi;
+  for (const d of deler) { soyler.push({ ...d, type: d.verdi >= 0 ? "opp" : "ned", fra: lop, til: lop + d.verdi }); lop += d.verdi; }
+  soyler.push({ ...slutt, type: "total", fra: 0, til: slutt.verdi });
+  const n = soyler.length, gruppe = (P.x2 - P.x1) / n, bredde = Math.min(70, gruppe * 0.62);
+  soyler.forEach((s, i) => {
+    const cx = P.x1 + gruppe * (i + 0.5), x = cx - bredde / 2;
+    const y0 = sy(Math.max(s.fra, s.til)), y1 = sy(Math.min(s.fra, s.til));
+    svg.appendChild(svgEl("rect", { x, y: y0, width: bredde, height: Math.max(1.5, y1 - y0), rx: 2, class: `bro-${s.type}` }));
+    if (i < n - 1) {
+      const neste = P.x1 + gruppe * (i + 1.5) - bredde / 2;
+      svg.appendChild(svgEl("line", { class: "bro-kobling", x1: x + bredde, x2: neste, y1: sy(s.til), y2: sy(s.til) }));
+    }
+    const tekst = s.type === "total" ? tallF(s.til) : `${s.verdi > 0 ? "+" : "−"}${tallF(Math.abs(s.verdi))}`;
+    const over = s.type !== "ned" || y1 + 24 > P.y2;
+    svg.appendChild(svgEl("text", { class: `bro-verdi${s.type === "ned" ? " minus" : s.type === "opp" ? " pluss" : ""}`, x: cx, y: over ? y0 - 8 : y1 + 17, "text-anchor": "middle" }, tekst));
+    const ord = String(s.navn).split(" ");
+    const linje1 = ord.length > 1 && s.navn.length > 12 ? ord.slice(0, Math.ceil(ord.length / 2)).join(" ") : s.navn;
+    const linje2 = linje1 === s.navn ? "" : ord.slice(Math.ceil(ord.length / 2)).join(" ");
+    svg.appendChild(svgEl("text", { class: `etikett${s.type === "total" ? " bro-total-navn" : ""}`, x: cx, y: P.y2 + 22, "text-anchor": "middle" }, linje1));
+    if (linje2) svg.appendChild(svgEl("text", { class: "etikett", x: cx, y: P.y2 + 38, "text-anchor": "middle" }, linje2));
+  });
 }
 
 
@@ -2973,6 +3043,72 @@ function renderSpor() {
     ];
   }
 
+  // 3 og 4. Hele sesongen som en resultatoppstilling, og resultatbroen fra casen til nå (Petter og Bjarte 3.12.2026)
+  const foerSesong = { ...s, [def.felt]: sp.fra };
+  const oa = sesongOppstilling(a, foerSesong), ob = sesongOppstilling(b, s);
+  const foerNavn = andre.length ? "Før" : "Casen";
+  const OPPSTILLING = [
+    { del: "Inntekter" },
+    { k: "billettinntekt", navn: "Billettinntekter", under: o => `${tall(o.billetter)} billetter × ${kr(o.pris)}` },
+    { k: "gebyr", navn: "Billettgebyr" },
+    { k: "bar", navn: "Bar (utenfor casen)" },
+    { sum: "inntekter", navn: "Sum inntekter" },
+    { del: "Kostnader" },
+    { k: "utgift", navn: "Publikumsutgifter" },
+    { k: "pakke", navn: "Artist og produksjon (pakken)" },
+    { k: "leie", navn: valgt.type === "egen" ? "Leie av salene" : "Leie av salen" },
+    { k: "uforutsett", navn: "Uforutsette kostnader (utenfor casen)" },
+    { k: "markedsforing", navn: "Markedsføring (utenfor casen)" },
+    { sum: "kostnader", navn: "Sum kostnader" },
+    { sum: "netto", navn: "Sesongen samlet: inn minus ut", bunn: true },
+  ].filter(r => !r.k || Math.abs(oa.linjer[r.k]) > 0.5 || Math.abs(ob.linjer[r.k]) > 0.5);
+  const verdiAv = (o, r) => (r.k ? o.linjer[r.k] : o[r.sum]);
+  const prosent = (v0, v1) => {
+    const d0 = Math.round(v0), d1 = Math.round(v1);
+    if (d0 === d1 || d0 === 0) return "";
+    const p = ((d1 - d0) / Math.abs(d0)) * 100;
+    return `${p > 0 ? "+" : "−"}${Math.abs(p).toLocaleString("nb-NO", { maximumFractionDigits: 1 })} %`;
+  };
+  const oppRad = (r, v0, v1, godt = true, kl = "") => h("tr", { class: kl },
+    h("td", {}, r.bunn ? h("b", {}, r.navn) : r.navn, r.under ? h("div", { class: "liten svak" }, r.under(ob)) : null),
+    lik ? null : h("td", { class: "hoyre tall" }, tall(v0)),
+    h("td", { class: "hoyre tall" }, r.bunn || r.sum ? h("b", {}, tall(v1)) : tall(v1)),
+    lik ? null : h("td", { class: "hoyre" }, endring(v0, v1, godt)),
+    lik ? null : h("td", { class: "hoyre liten svak tall" }, prosent(v0, v1)));
+  const kolonnerOpp = lik ? 2 : 5;
+  const oppTabell = h("div", { class: "tabellramme" }, h("table", { class: "spor-tabell spor-oppstilling" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Kroner, hele sesongen"),
+      lik ? null : h("th", { class: "hoyre" }, foerNavn), h("th", { class: "hoyre" }, lik ? "Casen" : "Nå"),
+      lik ? null : h("th", { class: "hoyre" }, "Endring"), lik ? null : h("th", { class: "hoyre" }, "Endring i %"))),
+    h("tbody", {},
+      ...OPPSTILLING.map(r => r.del
+        ? h("tr", { class: "spor-del" }, h("td", { colspan: kolonnerOpp }, r.del))
+        : oppRad(r, verdiAv(oa, r), verdiAv(ob, r), true, r.bunn ? "spor-bunnlinje" : r.sum ? "spor-sum" : "")),
+      h("tr", { class: "spor-del" }, h("td", { colspan: kolonnerOpp }, "Det rådet bygger på")),
+      oppRad({ navn: "Nåverdi (4 % realrente)" }, oa.nv, ob.nv, true),
+      oppRad({ navn: "Finansieringsbehov" }, oa.behov, ob.behov, false))));
+  const sesongInnhold = [
+    h("p", { class: "spor-tekst" }, `${valgtNavn}. Alle betalingene i sesongen lagt sammen, satt opp som en resultatoppstilling: inntektene, kostnadene og det som blir igjen. `,
+      lik ? "Kostnadene står med minus." : `Kolonnene er ${foerNavn.toLowerCase()}, nå og endringen, som i en kvartalsrapport. Kostnadene står med minus, så en rød endring betyr mindre igjen.`),
+    oppTabell,
+    h("p", { class: "liten svak" }, "Modellen regner betalinger, ikke regnskap: tallene er det som går inn og ut av kontoen i sesongen. Nåverdien er de samme betalingene diskontert til tidspunkt null, så den er litt lavere enn summen."),
+  ];
+  const broDeler = OPPSTILLING.filter(r => r.k).map(r => ({ navn: r.navn.replace(/ \(.*\)$/, ""), verdi: Math.round(ob.linjer[r.k]) - Math.round(oa.linjer[r.k]) })).filter(x => x.verdi !== 0);
+  let broInnhold;
+  if (lik || !broDeler.length) {
+    broInnhold = [h("p", { class: "spor-tekst" }, lik ? "Ingenting er endret fra casen ennå. Dra i glideren øverst, så viser broen hvordan sesongen samlet endrer seg, linje for linje." : `Ingen linjer endres, så sesongen samlet er fortsatt ${kr(ob.netto)}.`)];
+  } else {
+    const broSvg = svg(`Resultatbro fra ${kr(oa.netto)} til ${kr(ob.netto)}`);
+    tegnBro(broSvg, { navn: foerNavn, verdi: Math.round(oa.netto) }, broDeler, { navn: "Nå", verdi: Math.round(ob.netto) });
+    const dn = Math.round(ob.netto) - Math.round(oa.netto), dnv = Math.round(ob.nv) - Math.round(oa.nv);
+    broInnhold = [
+      h("p", { class: "spor-tekst" }, `Fra ${foerNavn.toLowerCase()} til nå, linje for linje. Grønt gir mer igjen, rødt mindre. Sesongen samlet går fra ${kr(oa.netto)} til `,
+        h("b", {}, kr(ob.netto)), ` (${dn >= 0 ? "+" : "−"}${kr(Math.abs(dn))}).`),
+      h("div", { class: "figur spor-bro" }, broSvg),
+      h("p", { class: "liten svak" }, `Nåverdien endres med ${dnv >= 0 ? "+" : "−"}${kr(Math.abs(dnv))}, fra ${kr(oa.nv)} til ${kr(ob.nv)}. Den skiller seg litt fra endringen i sesongen samlet, fordi betalingene diskonteres etter når de kommer.`),
+    ];
+  }
+
   // 3. Måned for måned
   const LINJER = [["billetter", "Billettoppgjør"], ["utgift", "Publikumsutgift"], ["pakke", "Pakke"], ["leie", "Leie"], ["bar", "Bar"], ["uforutsett", "Uforutsett"], ["markedsforing", "Markedsføring"]];
   const T = Math.max(a.saldo.length, b.saldo.length);
@@ -3070,9 +3206,11 @@ function renderSpor() {
   flate.querySelector(".spor-kjede").replaceChildren(
     steg(1, "Forutsetningen", h("p", { class: "spor-tekst" }, lik ? `${def.navn} står på ${def.vis(sp.til)}, som i casen. Dra i glideren for å se hva som skjer. Verdien endres også under Forutsetninger.` : `${def.navn} går fra ${def.vis(sp.fra)} i casen til ${def.vis(sp.til)}. Verdien står også slik under Forutsetninger.`), h("p", { class: "spor-tekst svak" }, SPOR_HVORFOR[def.felt] ?? ""), h("p", { class: andre.length ? "spor-merk" : "liten svak" }, andreTekst)),
     steg(2, "Hver konsert", ...konsertInnhold),
-    steg(3, "Måned for måned", ...mndInnhold),
-    steg(4, "Resultatet for hver sal", resTabell),
-    steg(5, "Rådet", ...raadInnhold));
+    steg(3, "Hele sesongen", ...sesongInnhold),
+    steg(4, lik ? "Fra casen til nå" : `Fra ${foerNavn.toLowerCase()} til nå`, ...broInnhold),
+    steg(5, "Måned for måned", ...mndInnhold),
+    steg(6, "Resultatet for hver sal", resTabell),
+    steg(7, "Rådet", ...raadInnhold));
 }
 function renderForutsetninger(main) {
   const s = state.data.sesong;

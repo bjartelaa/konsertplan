@@ -1,7 +1,7 @@
 // Spor endringen: kjeden fra én forutsetning til rådet skal treffe arbeidsboka (MET3/eksamen/endre-forutsetning.md).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sporEndring } from "../src/motor.js";
+import { sporEndring, sesongOppstilling } from "../src/motor.js";
 import { standardSesong } from "../src/standard-2027.js";
 
 const r0 = x => Math.round(x);
@@ -79,4 +79,21 @@ test("uendret forutsetning: før og nå er like, og rådet er C", () => {
   assert.equal(r0(sal(sp, "C").etter.nv), 173787);
   assert.equal(r0(sal(sp, "C").behovLavEtter), 240361);
   assert.deepEqual([sp.valgFoer, sp.valgEtter], ["C", "C"]);
+});
+
+test("sesongen samlet: linjene summerer til netto, C i casen gir 180 480, og pakke 63 000 koster 36 000", () => {
+  const d = standardSesong();
+  const sp = spor("pakke", 63000);
+  const C = sal(sp, "C");
+  const foer = sesongOppstilling(C.foer, { ...d.sesong }), naa = sesongOppstilling(C.etter, { ...d.sesong, pakke: 63000 });
+  for (const o of [foer, naa]) {
+    assert.equal(r0(Object.values(o.linjer).reduce((a, b) => a + b, 0)), r0(o.netto));
+    assert.equal(r0(o.netto), r0(o === foer ? C.foer.netto : C.etter.netto));
+  }
+  assert.equal(r0(foer.netto), 180480);
+  assert.equal(r0(foer.linjer.pakke), -720000);
+  assert.equal(r0(naa.linjer.pakke - foer.linjer.pakke), -36000);
+  assert.equal(r0(naa.netto - foer.netto), -36000);
+  assert.equal(foer.linjer.billettinntekt, foer.billetter * 350);
+  assert.equal(foer.linjer.gebyr, -foer.billetter * 10);
 });

@@ -456,6 +456,31 @@ export function lokaleeffektGrense(sesong, saler, program, salId, motId) {
  *   valgFoer    det regelen valgte med verdien i casen, valgEtter med verdien nå (id)
  *   lavFoer     etterspørselsfaktoren regelen tester ved lav etterspørsel, før og nå (80 %, eller salget hvis lavere)
  */
+/**
+ * Sesongen samlet for én plan, satt opp som en resultatoppstilling (Spor endringen, steg 3 og 4. Petter og Bjarte 3.12.2026).
+ * Summerer betalingslinjene fra beregnPlan, så summen er nøyaktig netto. Billettoppgjøret deles i inntekt (antall × pris) og gebyr.
+ * Kostnader er negative. Ingen nye regler: dette er de samme betalingene som Kontantstrøm, uten diskontering.
+ */
+export function sesongOppstilling(r, sesong) {
+  const sum = a => a.reduce((t, x) => t + x, 0);
+  const billetter = sum(r.perKonsert.map(k => k.n ?? 0));
+  const gebyr = billetter * (sesong.gebyr ?? 0);
+  const L = r.linjer;
+  const linjer = {
+    billettinntekt: sum(L.billetter) + gebyr,
+    gebyr: -gebyr,
+    bar: sum(L.bar),
+    utgift: sum(L.utgift),
+    pakke: sum(L.pakke),
+    leie: sum(L.leie),
+    uforutsett: sum(L.uforutsett),
+    markedsforing: sum(L.markedsforing),
+  };
+  const inntekter = linjer.billettinntekt + linjer.gebyr + linjer.bar;
+  const kostnader = linjer.utgift + linjer.pakke + linjer.leie + linjer.uforutsett + linjer.markedsforing;
+  return { billetter, pris: sesong.billettpris, linjer, inntekter, kostnader, netto: inntekter + kostnader, nv: r.nv, behov: r.behov };
+}
+
 export function sporEndring(sesong, saler, program, felt, fraVerdi) {
   const foer = { ...sesong, [felt]: fraVerdi };
   const lavAv = lavSesong;
