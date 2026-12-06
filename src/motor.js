@@ -319,6 +319,29 @@ export function grenser(sesong, saler, program) {
   });
 }
 
+/* ---------- Varmekart: salg og pakkepris samtidig ----------
+ * Samme spørsmål som datatabellene i arbeidsboka (Usikkerhet del 2: etterspørsel 60 til 110 % ganger
+ * pakkepris 54 000 til 72 000), men med salget i steg på 5 % og ett utfall per rute. Ønske fra Petter 6.12.
+ */
+export const VARMEKART_SALG = Array.from({ length: 13 }, (_, i) => (60 + 5 * i) / 100);   // 60 % til 120 %
+export const VARMEKART_PAKKE = Array.from({ length: 7 }, (_, i) => 54000 + 3000 * i);     // 54 000 til 72 000, som arbeidsboka
+
+/**
+ * Rutenett for én handling: rader = pakkepris, kolonner = etterspørselsfaktor. De andre forutsetningene som nå.
+ * utfall per rute: "tap" (negativ nåverdi), "over" (pluss, men behovet over rammen) eller "holder" (pluss og innenfor rammen).
+ * Returnerer null for avstå og for ukjent handling.
+ */
+export function varmekart(sesong, saler, program, handlingId, salg = VARMEKART_SALG, pakker = VARMEKART_PAKKE) {
+  const hd = handlinger(sesong, saler, program).find(x => x.id === handlingId);
+  if (!hd || hd.type === "avstaa") return null;
+  const ramme = sesong.ramme;
+  return pakker.map(pakke => salg.map(faktor => {
+    const r = hd.hent({ ...sesong, etterspoerselsfaktor: faktor, pakke });
+    const overRammen = ramme != null && r.behov > ramme;
+    return { salg: faktor, pakke, nv: r.nv, behov: r.behov, overRammen, utfall: r.nv < 0 ? "tap" : overRammen ? "over" : "holder" };
+  }));
+}
+
 /**
  * De tre beslutningsreglene fra arbeidsboka. Alle rangerer etter nåverdien med verdiene som gjelder nå:
  *   1 Robust: høyest nåverdi blant handlingene som holder rammen nå og i alle scenarioene (oppsider holdes utenfor)
