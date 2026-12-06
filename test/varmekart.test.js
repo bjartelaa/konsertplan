@@ -38,10 +38,27 @@ test("varmekart: B er over rammen selv med pluss, avstå gir null", () => {
   assert.equal(varmekart(d.sesong, d.saler, d.program, "avstaa"), null);
 });
 
-test("varmekart: aksene er 60 til 120 % og 54 000 til 72 000", () => {
-  assert.equal(VARMEKART_SALG.length, 13);
-  assert.equal(VARMEKART_SALG[0], 0.6);
-  assert.equal(VARMEKART_SALG.at(-1), 1.2);
+test("varmekart: aksene er 70 til 110 % og 54 000 til 66 000 (nr 50)", () => {
+  assert.equal(VARMEKART_SALG.length, 9);
+  assert.equal(VARMEKART_SALG[0], 0.7);
+  assert.equal(VARMEKART_SALG.at(-1), 1.1);
   assert.ok(VARMEKART_SALG.includes(0.8) && VARMEKART_SALG.includes(1));
-  assert.deepEqual(VARMEKART_PAKKE, [54000, 57000, 60000, 63000, 66000, 69000, 72000]);
+  assert.deepEqual(VARMEKART_PAKKE, [54000, 57000, 60000, 63000, 66000]);
+});
+
+test("nr 50: rutene som er tatt bort, har samme farge for alle salene", () => {
+  const d = standardSesong();
+  const alleSalg = Array.from({ length: 13 }, (_, i) => (60 + 5 * i) / 100);
+  const allePakker = [54000, 57000, 60000, 63000, 66000, 69000, 72000];
+  for (const id of ["A", "B", "C"]) {
+    const kart = varmekart(d.sesong, d.saler, d.program, id, alleSalg, allePakker);
+    // De to øverste radene, innenfor søylene som står igjen (70 til 110 %): aldri grønn.
+    // (C er grønn ved 69 000 med 115 % salg eller mer, men de søylene er også tatt bort.)
+    assert.ok(kart.slice(5).flatMap(rad => rad.slice(2, 11)).every(r => r.utfall !== "holder"), `${id}: grønn i de to øverste radene`);
+    // I radene som står igjen: 60 og 65 % er alltid tap, og 115 og 120 % har samme utfall som hverandre i hele kolonnen
+    const igjen = kart.slice(0, 5);
+    assert.ok(igjen.every(rad => rad[0].utfall === "tap" && rad[1].utfall === "tap"), `${id}: 60 eller 65 % er ikke tap`);
+    const hoyre = igjen.flatMap(rad => [rad[11].utfall, rad[12].utfall]);
+    assert.ok(hoyre.every(u => u === hoyre[0]), `${id}: 115 og 120 % har ulike farger`);
+  }
 });

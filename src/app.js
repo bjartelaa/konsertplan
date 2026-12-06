@@ -964,7 +964,7 @@ function varmekartDel(gr, s) {
       h("span", { class: "over" }, s.ramme != null ? `Pluss, men over rammen (${kr(s.ramme)})` : "Pluss, men over rammen"),
       h("span", { class: "tap" }, "Taper penger"),
       h("span", { class: "naa" }, `Nå: ${pst(faktor)} salg, ${kr(s.pakke)}${innenfor ? "" : " (utenfor kartet)"}`)),
-    h("div", { class: "vk-ramme", role: "img", "aria-label": `Varmekart for ${navnFor(valgt)}: nåverdi og ramme for salg 60 til 120 prosent og pakkepris 54 000 til 72 000 kroner` },
+    h("div", { class: "vk-ramme", role: "img", "aria-label": `Varmekart for ${navnFor(valgt)}: nåverdi og ramme for salg 70 til 110 prosent og pakkepris 54 000 til 66 000 kroner` },
       h("div", { class: "vk-ytittel" }, "Pakkepris per konsert (kr)"),
       pakkeAkse, ruter, h("div"), salgAkse,
       h("div"), h("div", { class: "vk-xtittel" }, "Salg i forhold til 2026")));

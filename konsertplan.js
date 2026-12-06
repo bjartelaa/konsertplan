@@ -328,8 +328,10 @@ function grenser(sesong, saler, program) {
  * Samme spørsmål som datatabellene i arbeidsboka (Usikkerhet del 2: etterspørsel 60 til 110 % ganger
  * pakkepris 54 000 til 72 000), men med salget i steg på 5 % og ett utfall per rute. Ønske fra Petter 6.12.
  */
-const VARMEKART_SALG = Array.from({ length: 13 }, (_, i) => (60 + 5 * i) / 100);   // 60 % til 120 %
-const VARMEKART_PAKKE = Array.from({ length: 7 }, (_, i) => 54000 + 3000 * i);     // 54 000 til 72 000, som arbeidsboka
+// Nr 50 (Petter 6.12): de to øverste radene (69 000 og 72 000) og de to søylene ytterst på hver side (60, 65, 115 og 120 %)
+// er tatt bort. De har samme farge uansett sal og sier ikke noe nytt.
+const VARMEKART_SALG = Array.from({ length: 9 }, (_, i) => (70 + 5 * i) / 100);    // 70 % til 110 %
+const VARMEKART_PAKKE = Array.from({ length: 5 }, (_, i) => 54000 + 3000 * i);     // 54 000 til 66 000, samme steg som arbeidsboka
 
 /**
  * Rutenett for én handling: rader = pakkepris, kolonner = etterspørselsfaktor. De andre forutsetningene som nå.
@@ -2452,7 +2454,7 @@ function varmekartDel(gr, s) {
       h("span", { class: "over" }, s.ramme != null ? `Pluss, men over rammen (${kr(s.ramme)})` : "Pluss, men over rammen"),
       h("span", { class: "tap" }, "Taper penger"),
       h("span", { class: "naa" }, `Nå: ${pst(faktor)} salg, ${kr(s.pakke)}${innenfor ? "" : " (utenfor kartet)"}`)),
-    h("div", { class: "vk-ramme", role: "img", "aria-label": `Varmekart for ${navnFor(valgt)}: nåverdi og ramme for salg 60 til 120 prosent og pakkepris 54 000 til 72 000 kroner` },
+    h("div", { class: "vk-ramme", role: "img", "aria-label": `Varmekart for ${navnFor(valgt)}: nåverdi og ramme for salg 70 til 110 prosent og pakkepris 54 000 til 66 000 kroner` },
       h("div", { class: "vk-ytittel" }, "Pakkepris per konsert (kr)"),
       pakkeAkse, ruter, h("div"), salgAkse,
       h("div"), h("div", { class: "vk-xtittel" }, "Salg i forhold til 2026")));
