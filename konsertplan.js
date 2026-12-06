@@ -2415,7 +2415,6 @@ function varmekartDel(gr, s) {
   const valgbare = gr.filter(g => g.type !== "avstaa");
   const valgt = valgbare.find(g => g.id === state.varmekart) ?? valgbare.find(g => g.id === "C") ?? valgbare[0];
   if (!valgt) return null;
-  const kart = varmekart(s, d.saler, d.program, valgt.id);
   const salg = VARMEKART_SALG, pakker = VARMEKART_PAKKE;
   const stegS = salg[1] - salg[0], stegP = pakker[1] - pakker[0];
   const tusen = v => Math.round(v / 1000).toLocaleString("nb-NO");
@@ -2426,19 +2425,53 @@ function varmekartDel(gr, s) {
     ...valgbare.map(g => h("button", { type: "button", class: "vk-knapp", style: `--c: var(--${g.farge ?? "graa"})`, "aria-pressed": String(g.id === valgt.id),
       onclick: () => { state.varmekart = g.id; render(); } }, h("span", { class: "prikk" }), navnFor(g))));
 
+  // Rutene tegnes for seg, så gliderne under kan farge dem på nytt mens du drar (nr 51).
   const ruter = h("div", { class: "vk-ruter", style: `--kol: ${salg.length}; --rad: ${pakker.length}` });
-  for (const rad of [...kart].reverse()) {
-    for (const r of rad) {
-      ruter.append(h("div", { class: `vk-rute ${r.utfall}`,
-        title: `${pst(r.salg)} salg, pakke ${kr(r.pakke)}: nåverdi ${kr(r.nv)}, trenger ${kr(r.behov)} (${utfallTekst[r.utfall]})` }, tusen(r.nv)));
-    }
-  }
-  // Ringen for der vi er nå. Rutene er sentrert på verdiene, så kanten ligger et halvt steg utenfor første og siste verdi.
   const faktor = s.etterspoerselsfaktor ?? 1;
   const xAndel = (faktor - (salg[0] - stegS / 2)) / (stegS * salg.length);
   const yAndel = ((pakker.at(-1) + stegP / 2) - s.pakke) / (stegP * pakker.length);
   const innenfor = xAndel >= 0 && xAndel <= 1 && yAndel >= 0 && yAndel <= 1;
-  if (innenfor) ruter.append(h("span", { class: "vk-naa", style: `left: ${xAndel * 100}%; top: ${yAndel * 100}%`, title: `Nå: ${pst(faktor)} salg, ${kr(s.pakke)}` }));
+  const tegnRuter = () => {
+    const kart = varmekart(s, d.saler, d.program, valgt.id);
+    ruter.replaceChildren();
+    for (const rad of [...kart].reverse()) {
+      for (const r of rad) {
+        ruter.append(h("div", { class: `vk-rute ${r.utfall}`,
+          title: `${pst(r.salg)} salg, pakke ${kr(r.pakke)}: nåverdi ${kr(r.nv)}, trenger ${kr(r.behov)} (${utfallTekst[r.utfall]})` }, tusen(r.nv)));
+      }
+    }
+    // Ringen for der vi er nå. Rutene er sentrert på verdiene, så kanten ligger et halvt steg utenfor første og siste verdi.
+    if (innenfor) ruter.append(h("span", { class: "vk-naa", style: `left: ${xAndel * 100}%; top: ${yAndel * 100}%`, title: `Nå: ${pst(faktor)} salg, ${kr(s.pakke)}` }));
+  };
+  tegnRuter();
+
+  // Nr 51 (Petter 6.12): glidere for en inntekt og en kostnad som ikke står på aksene. De bruker de samme verdiene som
+  // Forutsetninger. Mens du drar, farges bare rutene på nytt. Når du slipper, regnes hele siden (stripa, grensene, rådet).
+  let plan = 0;
+  const vkGlider = (navn, felt, min, max, steg, vis, merknad) => {
+    const basis = SESONG_2027[felt] ?? 0;
+    const inp = h("input", { type: "range", min, max, step: steg, value: s[felt] ?? basis, "aria-label": navn });
+    const verdi = h("b", { class: "tall" });
+    const basisKnapp = h("button", { type: "button", class: "stille liten", onclick: () => { s[felt] = basis; lagre(); render(); } }, "basis");
+    const tegn = () => {
+      verdi.replaceChildren(vis(s[felt] ?? basis), (s[felt] ?? basis) !== basis ? basisKnapp : "");
+      inp.style.setProperty("--fyll", `${(((s[felt] ?? basis) - min) / (max - min)) * 100}%`);
+    };
+    inp.addEventListener("input", e => {
+      s[felt] = Number(e.target.value);
+      tegn();
+      cancelAnimationFrame(plan);
+      plan = requestAnimationFrame(tegnRuter);
+    });
+    inp.addEventListener("change", () => { lagre(); render(); });
+    tegn();
+    return h("div", { class: "glider" }, h("label", {}, h("span", {}, navn), verdi), inp,
+      h("div", { class: "ende" }, h("span", {}, vis(min)), h("span", {}, `basis ${vis(basis)}`), h("span", {}, vis(max))),
+      h("p", { class: "vk-glider-merknad liten svak" }, merknad));
+  };
+  const glidere = h("div", { class: "glidere vk-glidere" },
+    vkGlider("Inntekt: billettpris", "billettpris", 300, 400, 5, kr, "Modellen antar samme salg uansett pris, så en høyere pris ser bedre ut enn den er."),
+    vkGlider("Kostnad: uforutsett per konsert", "uforutsett", 0, 20000, 500, kr, "Utenfor casen: kostnader pakken ikke dekker, betalt i konsertmåneden. Casen har 0."));
 
   const viktigS = v => Math.abs(v - LAVERE_SALG) < 1e-9 || Math.abs(v - 1) < 1e-9;
   const pakkeAkse = h("div", { class: "vk-pakkeakse", style: `--rad: ${pakker.length}` }, ...[...pakker].reverse().map(p => h("span", { class: `tall${p === 60000 ? " viktig" : ""}` }, tall(p))));
@@ -2446,8 +2479,8 @@ function varmekartDel(gr, s) {
 
   return h("div", { class: "varmekart" },
     h("h3", { class: "grenser-tittel", id: "varmekart", "data-meny": "Varmekart" }, "Salg og pakkepris samtidig"),
-    h("p", { class: "vk-ingress" }, "Hver rute er én kombinasjon av salg og pakkepris for salen du velger. Tallet er nåverdien i tusen kroner. Fargen viser om salen tjener penger og holder rammen. Ringen er der gliderne står nå."),
-    fork("p", "vk-ingress svak", `Samme spørsmål som datatabellene i arbeidsboka (arket Usikkerhet del 2), med salget i steg på 5 %. De andre forutsetningene er som nå. Kolonnen ${pst(LAVERE_SALG)} er testen bak rådet: salen må holde rammen der. Vi bruker salget og ikke billettprisen fordi modellen antar samme salg uansett pris.`),
+    h("p", { class: "vk-ingress" }, "Hver rute er én kombinasjon av salg og pakkepris for salen du velger. Tallet er nåverdien i tusen kroner. Fargen viser om salen tjener penger og holder rammen. Ringen er der gliderne øverst står nå. Gliderne under kartet endrer en inntekt og en kostnad, og da farges rutene på nytt."),
+    fork("p", "vk-ingress svak", `Samme spørsmål som datatabellene i arbeidsboka (arket Usikkerhet del 2), med salget i steg på 5 %. De andre forutsetningene er som nå. Kolonnen ${pst(LAVERE_SALG)} er testen bak rådet: salen må holde rammen der. Vi bruker salget og ikke billettprisen på aksen fordi modellen antar samme salg uansett pris. Gliderne under kartet er de samme verdiene som i Forutsetninger, så resten av siden følger med når du slipper.`),
     knapper,
     h("div", { class: "vk-forklaring" },
       h("span", { class: "holder" }, "Pluss og innenfor rammen"),
@@ -2457,7 +2490,8 @@ function varmekartDel(gr, s) {
     h("div", { class: "vk-ramme", role: "img", "aria-label": `Varmekart for ${navnFor(valgt)}: nåverdi og ramme for salg 70 til 110 prosent og pakkepris 54 000 til 66 000 kroner` },
       h("div", { class: "vk-ytittel" }, "Pakkepris per konsert (kr)"),
       pakkeAkse, ruter, h("div"), salgAkse,
-      h("div"), h("div", { class: "vk-xtittel" }, "Salg i forhold til 2026")));
+      h("div"), h("div", { class: "vk-xtittel" }, "Salg i forhold til 2026")),
+    glidere);
 }
 
 function fyllResultater(innhold, res) {

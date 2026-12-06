@@ -62,3 +62,17 @@ test("nr 50: rutene som er tatt bort, har samme farge for alle salene", () => {
     assert.ok(hoyre.every(u => u === hoyre[0]), `${id}: 115 og 120 % har ulike farger`);
   }
 });
+
+test("nr 51: billettpris og uforutsette kostnader farger kartet på nytt", () => {
+  const d = standardSesong();
+  const ruteC = (endring, x, p) => {
+    const kart = varmekart({ ...d.sesong, ...endring }, d.saler, d.program, "C");
+    return kart[VARMEKART_PAKKE.indexOf(p)][VARMEKART_SALG.findIndex(v => Math.abs(v - x) < 1e-9)];
+  };
+  // Billettpris 5 % ned (332,50 kr) gir NV C 126 440 i følsomhetstabellen i arbeidsboka (Usikkerhet L139)
+  assert.equal(Math.round(ruteC({ billettpris: 332.5 }, 1, 60000).nv), 126440);
+  const antall = (endring, utfall) => varmekart({ ...d.sesong, ...endring }, d.saler, d.program, "C").flat().filter(r => r.utfall === utfall).length;
+  assert.ok(antall({ billettpris: 320 }, "tap") > antall({}, "tap"), "lavere pris gir flere røde");
+  assert.ok(antall({ billettpris: 380 }, "holder") > antall({}, "holder"), "høyere pris gir flere grønne");
+  assert.ok(antall({ uforutsett: 10000 }, "tap") > antall({}, "tap"), "kostnad gir flere røde");
+});
