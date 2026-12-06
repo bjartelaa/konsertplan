@@ -316,4 +316,5 @@ test("tilstanden forklarer utregningen og har lånet og kontoen per måned fra m
   assert.match(salB.leie, /70 000 kr før januar og 70 000 kr ved slutten av mars/);
   assert.match(t.saler.find(s => s.id === "C").leie, /18 % av billettoppgjøret.*minst 7 500 kr/);
   assert.match(SYSTEM, /«Lånet» betyr lån ut over rammen/);
+  assert.match(SYSTEM, /regnemotor skrevet i JavaScript/);
 });
