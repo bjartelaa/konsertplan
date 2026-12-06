@@ -326,14 +326,17 @@ export function grenser(sesong, saler, program) {
 // Nr 50 (Petter 6.12): de to øverste radene (69 000 og 72 000) og de to søylene ytterst på hver side (60, 65, 115 og 120 %)
 // er tatt bort. De har samme farge uansett sal og sier ikke noe nytt.
 export const VARMEKART_SALG = Array.from({ length: 9 }, (_, i) => (70 + 5 * i) / 100);    // 70 % til 110 %
-export const VARMEKART_PAKKE = Array.from({ length: 5 }, (_, i) => 54000 + 3000 * i);     // 54 000 til 66 000, samme steg som arbeidsboka
+// Nr 52 (Petter 6.12): pakkeprisen nå står i midtraden, med 5 og 10 % over og under.
+export const VARMEKART_PAKKE_ENDRING = [-0.1, -0.05, 0, 0.05, 0.1];
+export const pakkerRundt = senter => VARMEKART_PAKKE_ENDRING.map(f => Math.round(senter * (1 + f)));
+export const VARMEKART_PAKKE = pakkerRundt(60000);   // casen: 54 000 til 66 000, samme steg som arbeidsboka
 
 /**
- * Rutenett for én handling: rader = pakkepris, kolonner = etterspørselsfaktor. De andre forutsetningene som nå.
+ * Rutenett for én handling: rader = pakkepris (standard: pakken nå ±5 og ±10 %), kolonner = etterspørselsfaktor. De andre forutsetningene som nå.
  * utfall per rute: "tap" (negativ nåverdi), "over" (pluss, men behovet over rammen) eller "holder" (pluss og innenfor rammen).
  * Returnerer null for avstå og for ukjent handling.
  */
-export function varmekart(sesong, saler, program, handlingId, salg = VARMEKART_SALG, pakker = VARMEKART_PAKKE) {
+export function varmekart(sesong, saler, program, handlingId, salg = VARMEKART_SALG, pakker = pakkerRundt(sesong.pakke)) {
   const hd = handlinger(sesong, saler, program).find(x => x.id === handlingId);
   if (!hd || hd.type === "avstaa") return null;
   const ramme = sesong.ramme;

@@ -1,5 +1,5 @@
 // Konsertplan: tilstand og rendering. Alt regnes på nytt ved hver endring.
-import { beregnAlle, beregnAltI, beregnScenarioer, handlinger, aktivtScenario, velgScenario, grenser, beslutningsregler, kapasitet, kopi, raadet, utvidelserIBruk, pakkeFor, barTilSceneskift, lokaleeffektGrense, sporEndring, sesongOppstilling, LAVERE_SALG, varmekart, VARMEKART_SALG, VARMEKART_PAKKE } from "./motor.js";
+import { beregnAlle, beregnAltI, beregnScenarioer, handlinger, aktivtScenario, velgScenario, grenser, beslutningsregler, kapasitet, kopi, raadet, utvidelserIBruk, pakkeFor, barTilSceneskift, lokaleeffektGrense, sporEndring, sesongOppstilling, LAVERE_SALG, varmekart, VARMEKART_SALG, VARMEKART_PAKKE_ENDRING, pakkerRundt } from "./motor.js";
 import { forslagForKonsert, besteBlanding } from "./forslag.js";
 import { SESONG_2027, SALER_2027, SCENARIOER_2027, SJANGRE, LOKALER_2026, standardSesong } from "./standard-2027.js";
 import { lesLokalt, lagreLokalt, slettLokalt, lastNedFil, lesFil } from "./lagring.js";
@@ -925,24 +925,29 @@ function varmekartDel(gr, s) {
   const valgbare = gr.filter(g => g.type !== "avstaa");
   const valgt = valgbare.find(g => g.id === state.varmekart) ?? valgbare.find(g => g.id === "C") ?? valgbare[0];
   if (!valgt) return null;
-  const salg = VARMEKART_SALG, pakker = VARMEKART_PAKKE;
-  const stegS = salg[1] - salg[0], stegP = pakker[1] - pakker[0];
+  const salg = VARMEKART_SALG;
+  const stegS = salg[1] - salg[0];
   const tusen = v => Math.round(v / 1000).toLocaleString("nb-NO");
   const utfallTekst = { tap: "taper penger", over: "pluss, men over rammen", holder: "pluss og innenfor rammen" };
   const navnFor = g => (g.kort ? `${g.kort}: ${g.navn}` : g.navn);
+  const endringTekst = f => (f === 0 ? "nå" : `${f > 0 ? "+" : "−"}${Math.round(Math.abs(f) * 100)} %`);
 
   const knapper = h("div", { class: "vk-valg", role: "group", "aria-label": "Velg handling" },
     ...valgbare.map(g => h("button", { type: "button", class: "vk-knapp", style: `--c: var(--${g.farge ?? "graa"})`, "aria-pressed": String(g.id === valgt.id),
       onclick: () => { state.varmekart = g.id; render(); } }, h("span", { class: "prikk" }), navnFor(g))));
 
-  // Rutene tegnes for seg, så gliderne under kan farge dem på nytt mens du drar (nr 51).
-  const ruter = h("div", { class: "vk-ruter", style: `--kol: ${salg.length}; --rad: ${pakker.length}` });
+  // Rutene og pakkeaksen tegnes for seg, så gliderne under kan endre dem mens du drar (nr 51 og 52).
+  // Pakkeprisen nå står alltid i midtraden (nr 52), så ringen flytter seg bare til sidene med salget.
+  const n = VARMEKART_PAKKE_ENDRING.length;
+  const ruter = h("div", { class: "vk-ruter", style: `--kol: ${salg.length}; --rad: ${n}` });
+  const pakkeAkse = h("div", { class: "vk-pakkeakse", style: `--rad: ${n}` });
+  const naaTekst = h("span", { class: "naa" });
   const faktor = s.etterspoerselsfaktor ?? 1;
   const xAndel = (faktor - (salg[0] - stegS / 2)) / (stegS * salg.length);
-  const yAndel = ((pakker.at(-1) + stegP / 2) - s.pakke) / (stegP * pakker.length);
-  const innenfor = xAndel >= 0 && xAndel <= 1 && yAndel >= 0 && yAndel <= 1;
+  const innenfor = xAndel >= 0 && xAndel <= 1;
   const tegnRuter = () => {
-    const kart = varmekart(s, d.saler, d.program, valgt.id);
+    const pakker = pakkerRundt(s.pakke);
+    const kart = varmekart(s, d.saler, d.program, valgt.id, salg, pakker);
     ruter.replaceChildren();
     for (const rad of [...kart].reverse()) {
       for (const r of rad) {
@@ -950,13 +955,16 @@ function varmekartDel(gr, s) {
           title: `${pst(r.salg)} salg, pakke ${kr(r.pakke)}: nåverdi ${kr(r.nv)}, trenger ${kr(r.behov)} (${utfallTekst[r.utfall]})` }, tusen(r.nv)));
       }
     }
-    // Ringen for der vi er nå. Rutene er sentrert på verdiene, så kanten ligger et halvt steg utenfor første og siste verdi.
-    if (innenfor) ruter.append(h("span", { class: "vk-naa", style: `left: ${xAndel * 100}%; top: ${yAndel * 100}%`, title: `Nå: ${pst(faktor)} salg, ${kr(s.pakke)}` }));
+    // Ringen for der vi er nå: midtraden, og salget vannrett. Rutene er sentrert på verdiene.
+    if (innenfor) ruter.append(h("span", { class: "vk-naa", style: `left: ${xAndel * 100}%; top: 50%`, title: `Nå: ${pst(faktor)} salg, ${kr(s.pakke)}` }));
+    pakkeAkse.replaceChildren(...[...pakker].map((p, i) => [p, VARMEKART_PAKKE_ENDRING[i]]).reverse().map(([p, f]) =>
+      h("span", { class: `tall${f === 0 ? " viktig" : ""}` }, tall(p), h("small", {}, endringTekst(f)))));
+    naaTekst.textContent = `Nå: ${pst(faktor)} salg, ${kr(s.pakke)}${innenfor ? "" : " (salget er utenfor kartet)"}`;
   };
   tegnRuter();
 
-  // Nr 51 (Petter 6.12): glidere for en inntekt og en kostnad som ikke står på aksene. De bruker de samme verdiene som
-  // Forutsetninger. Mens du drar, farges bare rutene på nytt. Når du slipper, regnes hele siden (stripa, grensene, rådet).
+  // Nr 51 og 52 (Petter 6.12): glidere for billettprisen og pakkeprisen. De bruker de samme verdiene som Forutsetninger
+  // og gliderne øverst. Mens du drar, tegnes bare kartet på nytt. Når du slipper, regnes hele siden (stripa, grensene, rådet).
   let plan = 0;
   const vkGlider = (navn, felt, min, max, steg, vis, merknad) => {
     const basis = SESONG_2027[felt] ?? 0;
@@ -981,23 +989,22 @@ function varmekartDel(gr, s) {
   };
   const glidere = h("div", { class: "glidere vk-glidere" },
     vkGlider("Inntekt: billettpris", "billettpris", 300, 400, 5, kr, "Modellen antar samme salg uansett pris, så en høyere pris ser bedre ut enn den er."),
-    vkGlider("Kostnad: uforutsett per konsert", "uforutsett", 0, 20000, 500, kr, "Utenfor casen: kostnader pakken ikke dekker, betalt i konsertmåneden. Casen har 0."));
+    vkGlider("Kostnad: pakkepris per konsert", "pakke", 48000, 78000, 500, kr, "Midtraden i kartet. Radene over og under er 5 og 10 % høyere og lavere. Samme glider som øverst i Resultater."));
 
   const viktigS = v => Math.abs(v - LAVERE_SALG) < 1e-9 || Math.abs(v - 1) < 1e-9;
-  const pakkeAkse = h("div", { class: "vk-pakkeakse", style: `--rad: ${pakker.length}` }, ...[...pakker].reverse().map(p => h("span", { class: `tall${p === 60000 ? " viktig" : ""}` }, tall(p))));
   const salgAkse = h("div", { class: "vk-salgakse", style: `--kol: ${salg.length}` }, ...salg.map(x => h("span", { class: `tall${viktigS(x) ? " viktig" : ""}` }, pst(x))));
 
   return h("div", { class: "varmekart" },
     h("h3", { class: "grenser-tittel", id: "varmekart", "data-meny": "Varmekart" }, "Salg og pakkepris samtidig"),
-    h("p", { class: "vk-ingress" }, "Hver rute er én kombinasjon av salg og pakkepris for salen du velger. Tallet er nåverdien i tusen kroner. Fargen viser om salen tjener penger og holder rammen. Ringen er der gliderne øverst står nå. Gliderne under kartet endrer en inntekt og en kostnad, og da farges rutene på nytt."),
-    fork("p", "vk-ingress svak", `Samme spørsmål som datatabellene i arbeidsboka (arket Usikkerhet del 2), med salget i steg på 5 %. De andre forutsetningene er som nå. Kolonnen ${pst(LAVERE_SALG)} er testen bak rådet: salen må holde rammen der. Vi bruker salget og ikke billettprisen på aksen fordi modellen antar samme salg uansett pris. Gliderne under kartet er de samme verdiene som i Forutsetninger, så resten av siden følger med når du slipper.`),
+    h("p", { class: "vk-ingress" }, "Hver rute er én kombinasjon av salg og pakkepris for salen du velger. Tallet er nåverdien i tusen kroner. Fargen viser om salen tjener penger og holder rammen. Pakkeprisen nå står i midtraden, med 5 og 10 % over og under. Ringen er der vi står nå. Gliderne under kartet endrer billettprisen og pakkeprisen, og da tegnes kartet på nytt."),
+    fork("p", "vk-ingress svak", `Samme spørsmål som datatabellene i arbeidsboka (arket Usikkerhet del 2), med salget i steg på 5 %. De andre forutsetningene er som nå. Kolonnen ${pst(LAVERE_SALG)} er testen bak rådet: salen må holde rammen der. Vi bruker salget og ikke billettprisen på aksen fordi modellen antar samme salg uansett pris. Gliderne under kartet er de samme verdiene som i Forutsetninger og gliderne øverst, så resten av siden følger med når du slipper.`),
     knapper,
     h("div", { class: "vk-forklaring" },
       h("span", { class: "holder" }, "Pluss og innenfor rammen"),
       h("span", { class: "over" }, s.ramme != null ? `Pluss, men over rammen (${kr(s.ramme)})` : "Pluss, men over rammen"),
       h("span", { class: "tap" }, "Taper penger"),
-      h("span", { class: "naa" }, `Nå: ${pst(faktor)} salg, ${kr(s.pakke)}${innenfor ? "" : " (utenfor kartet)"}`)),
-    h("div", { class: "vk-ramme", role: "img", "aria-label": `Varmekart for ${navnFor(valgt)}: nåverdi og ramme for salg 70 til 110 prosent og pakkepris 54 000 til 66 000 kroner` },
+      naaTekst),
+    h("div", { class: "vk-ramme", role: "img", "aria-label": `Varmekart for ${navnFor(valgt)}: nåverdi og ramme for salg 70 til 110 prosent og pakkeprisen nå pluss og minus 5 og 10 prosent` },
       h("div", { class: "vk-ytittel" }, "Pakkepris per konsert (kr)"),
       pakkeAkse, ruter, h("div"), salgAkse,
       h("div"), h("div", { class: "vk-xtittel" }, "Salg i forhold til 2026")),

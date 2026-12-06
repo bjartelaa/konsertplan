@@ -76,3 +76,16 @@ test("nr 51: billettpris og uforutsette kostnader farger kartet på nytt", () =>
   assert.ok(antall({ billettpris: 380 }, "holder") > antall({}, "holder"), "høyere pris gir flere grønne");
   assert.ok(antall({ uforutsett: 10000 }, "tap") > antall({}, "tap"), "kostnad gir flere røde");
 });
+
+test("nr 52: pakkeprisen nå står i midten, med 5 og 10 % over og under", async () => {
+  const { pakkerRundt } = await import("../src/motor.js");
+  assert.deepEqual(pakkerRundt(60000), [54000, 57000, 60000, 63000, 66000]);
+  assert.deepEqual(pakkerRundt(66000), [59400, 62700, 66000, 69300, 72600]);
+  const d = standardSesong();
+  // Kartet følger pakken nå: med 66 000 er midtraden 66 000, og ruta ved 80 % er det samlede scenarioet
+  const kart = varmekart({ ...d.sesong, pakke: 66000 }, d.saler, d.program, "C");
+  const midt = kart[2][VARMEKART_SALG.findIndex(v => Math.abs(v - 0.8) < 1e-9)];
+  assert.equal(midt.pakke, 66000);
+  assert.equal(Math.round(midt.nv), -69141);   // NV C i Samlet, som Usikkerhet G16 i arbeidsboka
+  assert.equal(Math.round(midt.behov), 282361);
+});

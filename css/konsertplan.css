@@ -1111,3 +1111,6 @@ body.spor-aapen { overflow: hidden; }
 .vk-xtittel { grid-row: 3; grid-column: 3; text-align: center; font-size: 12.5px; color: var(--blekk-svak); }
 .vk-glidere { margin-top: 12px; }
 .vk-glider-merknad { margin: 6px 0 0; font-size: 12.5px; }
+.vk-pakkeakse span { gap: 6px; }
+.vk-pakkeakse small { font-size: 11px; color: var(--blekk-svak); font-weight: 400; min-width: 34px; text-align: left; }
+.vk-ramme { grid-template-columns: 22px 104px minmax(560px, 1fr); }
