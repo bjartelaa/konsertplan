@@ -2441,7 +2441,7 @@ function varmekartDel(gr, s) {
   if (innenfor) ruter.append(h("span", { class: "vk-naa", style: `left: ${xAndel * 100}%; top: ${yAndel * 100}%`, title: `Nå: ${pst(faktor)} salg, ${kr(s.pakke)}` }));
 
   const viktigS = v => Math.abs(v - LAVERE_SALG) < 1e-9 || Math.abs(v - 1) < 1e-9;
-  const pakkeAkse = h("div", { class: "vk-pakkeakse" }, ...[...pakker].reverse().map(p => h("span", { class: `tall${p === 60000 ? " viktig" : ""}` }, tall(p))));
+  const pakkeAkse = h("div", { class: "vk-pakkeakse", style: `--rad: ${pakker.length}` }, ...[...pakker].reverse().map(p => h("span", { class: `tall${p === 60000 ? " viktig" : ""}` }, tall(p))));
   const salgAkse = h("div", { class: "vk-salgakse", style: `--kol: ${salg.length}` }, ...salg.map(x => h("span", { class: `tall${viktigS(x) ? " viktig" : ""}` }, pst(x))));
 
   return h("div", { class: "varmekart" },
