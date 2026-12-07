@@ -1990,7 +1990,7 @@ function innebygdData() {
   }
   return innebygdCache;
 }
-const dataVis = { oppgjor: false, rader: false, slag: "alle", konsert: "alle", opplastet: null, melding: null };
+const dataVis = { oppgjor: false, rader: false, oppgjorOpplastet: null, slag: "alle", konsert: "alle", opplastet: null, melding: null };
 const kodeFor = nr => `K${String(nr).padStart(2, "0")}`;
 /** Konserter med et salg i 2026 som forventet salg kan settes tilbake til (nye konserter har ikke det). */
 const harSalg2026 = k => k.salg2026 != null;
@@ -2002,6 +2002,17 @@ async function lastOppOrdrer(fil) {
     const res = rensOrdrer(tekst);
     if (res.feil) { dataVis.melding = { type: "feil", tekst: `${fil.name}: ${res.feil}` }; }
     else { dataVis.opplastet = { navn: fil.name, innebygd: false, res }; dataVis.melding = null; dataVis.konsert = "alle"; }
+  } catch (e) { dataVis.melding = { type: "feil", tekst: `Kunne ikke lese ${fil.name}: ${e.message}` }; }
+  render();
+  document.getElementById("data")?.scrollIntoView();
+}
+
+async function lastOppOppgjor(fil) {
+  try {
+    const tekst = dekodCsv(new Uint8Array(await fil.arrayBuffer()));
+    const o = lesOppgjor(tekst, GEBYR_2026);
+    if (o.feil) dataVis.melding = { type: "feil", tekst: `${fil.name}: ${o.feil}` };
+    else { dataVis.oppgjorOpplastet = { navn: fil.name, innebygd: false, tekst }; dataVis.melding = null; }
   } catch (e) { dataVis.melding = { type: "feil", tekst: `Kunne ikke lese ${fil.name}: ${e.message}` }; }
   render();
   document.getElementById("data")?.scrollIntoView();
@@ -2027,18 +2038,25 @@ function renderData() {
     h("h2", {}, "Data: billettsalget i 2026"),
     fork("p", "ingress data-ingress", "Forventet salg per konsert kommer fra ordreeksporten fra Flytbillett: én rad per ordre og refusjon. Her er fila, rensingen og summen per konsert, med de samme reglene som Power Query og arket Avstemming i arbeidsboka."));
 
-  // Kilde og knapper
-  const filInput = h("input", { type: "file", accept: ".csv,text/csv", hidden: true, onchange: e => { const f = e.target.files?.[0]; if (f) lastOppOrdrer(f); e.target.value = ""; } });
+  // Filene: ordrene og oppgjøret, hver med vis, last opp og tilbake til casens fil
+  const oppgjorKilde = dataVis.oppgjorOpplastet ?? { navn: "flytbillett-oppgjor-sceneskift-2026.csv", innebygd: true, tekst: OPPGJOR_2026_CSV };
+  const oppgjor = lesOppgjor(oppgjorKilde.tekst, GEBYR_2026);
+  const filVelger = last => h("input", { type: "file", accept: ".csv,text/csv", hidden: true, onchange: e => { const f = e.target.files?.[0]; if (f) last(f); e.target.value = ""; } });
+  const ordreInput = filVelger(lastOppOrdrer), oppgjorInput = filVelger(lastOppOppgjor);
   const avvikProgram = d.program.some(k => harSalg2026(k) && k.forventetSalg !== k.salg2026);
-  sek.append(h("div", { class: "data-kilde" },
-    h("div", {}, h("span", { class: "svak" }, kilde.innebygd ? "Fila: " : "Lastet opp: "), h("strong", {}, kilde.navn),
-      h("span", { class: "svak" }, kilde.innebygd ? " (casens fil, ligger i Konsertplan)" : " (bare i denne nettleseren, til siden lastes på nytt)")),
+  const fillinje = (etikett, k, vis, antall, tilVis, lastOpp, input, tilbake) => h("div", { class: "data-fil" },
+    h("div", { class: "data-fil-navn" }, h("span", { class: "svak" }, `${etikett}: `), h("strong", {}, k.navn),
+      h("span", { class: "svak" }, k.innebygd ? " (casens fil)" : " (lastet opp, bare i denne nettleseren)")),
     h("div", { class: "verktoylinje" },
-      kilde.innebygd ? h("button", { type: "button", onclick: () => { dataVis.oppgjor = !dataVis.oppgjor; render(); document.getElementById("data-oppgjor")?.scrollIntoView(); } }, dataVis.oppgjor ? "Skjul oppgjøret" : "Vis oppgjøret (12 rader)") : null,
-      h("button", { type: "button", onclick: () => { dataVis.rader = !dataVis.rader; render(); document.getElementById("data-rader")?.scrollIntoView(); } }, dataVis.rader ? "Skjul radene" : `Vis alle ${tall(t.rader)} radene`),
-      h("button", { type: "button", onclick: () => filInput.click() }, "Last opp ny ordrefil (CSV)"),
-      dataVis.opplastet ? h("button", { type: "button", class: "stille", onclick: () => { dataVis.opplastet = null; dataVis.melding = null; dataVis.konsert = "alle"; render(); } }, "Tilbake til casens fil") : null,
-      filInput)));
+      h("button", { type: "button", onclick: tilVis }, vis ? `Skjul ${etikett.toLowerCase()}` : `Vis ${etikett.toLowerCase()} (${tall(antall)} rader)`),
+      h("button", { type: "button", onclick: () => input.click() }, lastOpp),
+      k.innebygd ? null : h("button", { type: "button", class: "stille", onclick: tilbake }, "Tilbake til casens fil"),
+      input));
+  sek.append(h("div", { class: "data-kilde" },
+    fillinje("Ordrene", kilde, dataVis.rader, t.rader, () => { dataVis.rader = !dataVis.rader; render(); document.getElementById("data-rader")?.scrollIntoView(); },
+      "Last opp ny ordrefil (CSV)", ordreInput, () => { dataVis.opplastet = null; dataVis.melding = null; dataVis.konsert = "alle"; render(); }),
+    fillinje("Oppgjøret", oppgjorKilde, dataVis.oppgjor, oppgjor.rader?.length ?? 0, () => { dataVis.oppgjor = !dataVis.oppgjor; render(); document.getElementById("data-oppgjor")?.scrollIntoView(); },
+      "Last opp ny oppgjørsfil (CSV)", oppgjorInput, () => { dataVis.oppgjorOpplastet = null; dataVis.melding = null; render(); })));
   if (dataVis.melding) sek.append(h("p", { class: `data-melding ${dataVis.melding.type}` }, dataVis.melding.tekst));
   if (res.advarsler.length) sek.append(h("div", { class: "data-melding varsel" }, h("strong", {}, "Advarsler: "),
     ...res.advarsler.slice(0, 5).map(a => h("div", {}, a)), res.advarsler.length > 5 ? h("div", {}, `… og ${res.advarsler.length - 5} til.`) : null));
@@ -2060,7 +2078,12 @@ function renderData() {
         rad("Billettbeløp for de betalte", "", kr(t.belop))))));
 
   // Per konsert: fra ordrene til salget i planen
-  const visAvstemming = kilde.innebygd;
+  // Avstemmingen vises når oppgjøret kan sammenlignes med ordrene: begge fra casen, eller et opplastet oppgjør.
+  // En opplastet ordrefil mot casens oppgjør ville gitt falske avvik.
+  const visAvstemming = !(!kilde.innebygd && oppgjorKilde.innebygd);
+  const begeCasen = kilde.innebygd && oppgjorKilde.innebygd;
+  const avstemt = visAvstemming ? (begeCasen ? kilde.avstemt : avstemOppgjor(res.perKonsert, oppgjorKilde.tekst, GEBYR_2026)) : null;
+  const avstemtNr = new Map(Object.values(avstemt ?? {}).map(a => [a.nr, a]));
   const perNr = perKonsertNr(res);
   const kjente = new Set(d.program.map(k => k.nr));
   const ukjente = Object.values(res.perKonsert).filter(p => !kjente.has(p.nr)).map(p => p.konsert);
@@ -2068,11 +2091,11 @@ function renderData() {
     ...(visAvstemming ? [h("th", { class: "hoyre" }, "Oppgjøret"), h("th", {}, "Stemmer?")] : []),
     h("th", { class: "hoyre" }, "Forventet salg i Program"), h("th", { class: "hoyre" }, "Solgt i egen plan")];
   const rader = d.program.map((k, i) => {
-    const kode = kodeFor(k.nr), p = perNr.get(k.nr), a = kilde.avstemt?.[kode];
+    const kode = kodeFor(k.nr), p = perNr.get(k.nr), a = avstemtNr.get(k.nr), forklart = begeCasen ? FORKLARTE_AVVIK[kode] : null;
     const pk = res2.perKonsert[i];
     const stemmer = a ? (a.stemmer ? h("span", { class: "kontroll-merke ok" }, "Ja")
-      : FORKLARTE_AVVIK[kode] ? h("span", { class: "data-forklart", title: FORKLARTE_AVVIK[kode] }, h("span", { class: "kontroll-merke forklart" }, `${tall(a.avvikBilletter)} billetter`), h("div", { class: "liten svak" }, FORKLARTE_AVVIK[kode]))
-      : h("span", { class: "kontroll-merke feil" }, `${tall(a.avvikBilletter)} billetter`)) : null;
+      : forklart ? h("span", { class: "data-forklart", title: forklart }, h("span", { class: "kontroll-merke forklart" }, `${tall(a.avvikBilletter)} billetter`), h("div", { class: "liten svak" }, forklart))
+      : h("span", { class: "kontroll-merke feil" }, a.avvikBilletter ? `${tall(a.avvikBilletter)} billetter` : `${tall(a.avvikBelop)} kr`)) : visAvstemming ? h("span", { class: "svak" }, "ikke i oppgjøret") : null;
     const ulik = p && p.betalte !== k.forventetSalg;
     return h("tr", {},
       h("td", {}, h("strong", {}, kode), " ", k.artist ?? ""),
@@ -2083,12 +2106,12 @@ function renderData() {
   });
   const sum = a => a.reduce((x, y) => x + y, 0);
   const fot = h("tr", { class: "sum" }, h("td", {}, "Sum"), h("td", { class: "hoyre tall" }, tall(sum(d.program.map(k => perNr.get(k.nr)?.betalte ?? 0)))),
-    ...(visAvstemming ? [h("td", { class: "hoyre tall" }, tall(sum(Object.values(kilde.avstemt).map(a => a.betalte)))), h("td", {}, `${Object.values(kilde.avstemt).filter(a => a.stemmer).length} av ${Object.keys(kilde.avstemt).length}`)] : []),
+    ...(visAvstemming ? [h("td", { class: "hoyre tall" }, tall(sum(Object.values(avstemt).map(a => a.betalte)))), h("td", {}, `${Object.values(avstemt).filter(a => a.stemmer).length} av ${Object.keys(avstemt).length}`)] : []),
     h("td", { class: "hoyre tall" }, tall(sum(d.program.map(k => k.forventetSalg)))), h("td", { class: "hoyre tall" }, tall(sum(res2.perKonsert.map(k => k.n)))));
   sek.append(h("h3", { class: "data-h3" }, "2. Per konsert: fra ordrene til salget i planen"),
     fork("p", "data-ingress", visAvstemming
       ? "Betalte billetter i ordrene sammenlignes med oppgjøret (gebyret delt på 10 kr per billett). Forventet salg i Program er Majas premiss: samme salg som i 2026. Solgt i planen er forventet salg med etterspørselen nå, men aldri mer enn det er plass til i salen."
-      : "Den opplastede fila avstemmes ikke mot oppgjøret, fordi oppgjørsfila hører til casens fil. Gul kolonne: forventet salg i Program er ulikt det fila sier. «Bruk som forventet salg» setter det fra fila."),
+      : "Den opplastede ordrefila avstemmes ikke mot casens oppgjør, fordi de gjelder ulike salg. Last opp oppgjøret som hører til, så vises avstemmingen. Gul kolonne: forventet salg i Program er ulikt det fila sier. «Bruk som forventet salg» setter det fra fila."),
     h("div", { class: "tabellramme" }, h("table", { class: "kontroll data-konserter" }, h("thead", {}, h("tr", {}, ...hode)), h("tbody", {}, ...rader, fot))));
   const knapper = h("div", { class: "verktoylinje" },
     dataVis.opplastet ? h("button", { type: "button", class: "spor-knapp", onclick: () => brukSomForventet(dataVis.opplastet) }, "Bruk som forventet salg i Program") : null,
@@ -2100,15 +2123,15 @@ function renderData() {
     mangler.length ? `Konserter i programmet uten rader i fila, som beholder forventet salg: ${mangler.map(k => kodeFor(k.nr)).join(", ")}.` : ""));
 
   // Oppgjøret fra Flytbillett: fila som den er, pluss de to tallene avstemmingen bruker
-  if (dataVis.oppgjor && kilde.innebygd) {
-    const o = lesOppgjor(OPPGJOR_2026_CSV, GEBYR_2026);
+  if (dataVis.oppgjor && oppgjor.rader) {
+    const o = oppgjor;
     const tallKol = new Set(["Konsertmåned", "Total publikumskapasitet", "Fribilletter", "Registrert oppmøte", "Gebyr (kr)", "Utbetalt (kr)"]);
     sek.append(h("h3", { class: "data-h3", id: "data-oppgjor" }, "Oppgjøret fra Flytbillett"),
-      fork("p", "data-ingress", `Fila flytbillett-oppgjor-sceneskift-2026.csv slik den er, én rad per konsert. De to siste kolonnene er regnet her og brukes i avstemmingen over: billetter er gebyret delt på ${GEBYR_2026} kr per billett, og billettbeløpet er utbetalt pluss gebyret. Oppgjøret gir ${tall(o.rader.reduce((s, r) => s + r.billetter, 0))} billetter, ordrene ${tall(t.betalte)}. Forskjellen er K10.`),
+      fork("p", "data-ingress", `Fila ${oppgjorKilde.navn} slik den er, én rad per konsert. De to siste kolonnene er regnet her og brukes i avstemmingen over: billetter er gebyret delt på ${GEBYR_2026} kr per billett, og billettbeløpet er utbetalt pluss gebyret. Oppgjøret gir ${tall(o.rader.reduce((s, r) => s + r.billetter, 0))} billetter, ordrene ${tall(t.betalte)}.${begeCasen ? " Forskjellen er K10." : ""}`),
       h("div", { class: "tabellramme" }, h("table", { class: "data-rader data-oppgjor" },
         h("thead", {}, h("tr", {}, ...o.kolonner.map(k => h("th", { class: tallKol.has(k) ? "hoyre" : "" }, k)),
           h("th", { class: "hoyre data-regnet" }, "Billetter (gebyr / 10)"), h("th", { class: "hoyre data-regnet" }, "Billettbeløp (utbetalt + gebyr)"))),
-        h("tbody", {}, ...o.rader.map(r => h("tr", { class: FORKLARTE_AVVIK[r.konsert] ? "slag-refusjon" : "" },
+        h("tbody", {}, ...o.rader.map(r => h("tr", { class: (begeCasen && FORKLARTE_AVVIK[r.konsert]) || (avstemt?.[r.konsert] && !avstemt[r.konsert].stemmer) ? "slag-refusjon" : "" },
           ...o.kolonner.map(k => h("td", { class: tallKol.has(k) ? "hoyre tall" : "tall" }, tallKol.has(k) && k !== "Konsertmåned" ? tall(Number(r.felt[k])) : r.felt[k])),
           h("td", { class: "hoyre tall data-regnet" }, tall(r.billetter)), h("td", { class: "hoyre tall data-regnet" }, tall(r.belop))))))));
   }
@@ -2125,7 +2148,7 @@ function renderData() {
         h("option", { value: "alle", selected: dataVis.konsert === "alle" }, "Alle konserter"),
         ...koder.map(k => h("option", { value: k, selected: dataVis.konsert === k }, k))));
     const kol = ["Linje", "Transaksjon", "Tidspunkt", "Konsert", "Type", "Status", "Billettype", "Kanal", "Antall", "Beløp", "I rensingen"];
-    sek.append(h("h3", { class: "data-h3", id: "data-rader" }, "3. Alle radene i fila"),
+    sek.append(h("h3", { class: "data-h3", id: "data-rader" }, "Ordrene: alle radene i fila"),
       h("p", { class: "data-ingress" }, `Viser ${tall(synlige.length)} av ${tall(res.rader.length)} rader.`, fork("span", "", " Linje er linjenummeret i CSV-fila (overskriften er linje 1), som i Excel. Rader som tas bort er gjennomstreket.")),
       filtre,
       h("div", { class: "tabellramme data-radramme" }, h("table", { class: "data-rader" },

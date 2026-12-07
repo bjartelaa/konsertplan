@@ -112,17 +112,19 @@ export function rensOrdrer(tekst) {
 
 /**
  * Avstemming mot oppgjørsfila (arket Avstemming): betalte billetter i oppgjøret = gebyr / gebyr per billett,
- * billettbeløpet = utbetalt + gebyr. Gjelder bare når ordrene og oppgjøret er fra samme eksport.
+ * billettbeløpet = utbetalt + gebyr. Konsertene kobles på nummeret (K1 og K01 er samme konsert).
+ * Gir mening når ordrene og oppgjøret gjelder de samme konsertene.
  */
 export function avstemOppgjor(perKonsert, oppgjorTekst, gebyrPerBillett) {
   const { rader } = lesCsv(oppgjorTekst);
+  const perNr = perKonsertNr({ perKonsert });
   const ut = {};
   for (const { felt: f } of rader) {
-    const kode = f["Arrangement"];
+    const kode = f["Arrangement"], nr = kodeTilNr(kode);
     const gebyr = tallFra(f["Gebyr (kr)"]) ?? 0, utbetalt = tallFra(f["Utbetalt (kr)"]) ?? 0, fri = tallFra(f["Fribilletter"]) ?? 0;
-    const o = perKonsert[kode] ?? { betalte: 0, belop: 0, fri: 0 };
+    const o = perNr.get(nr) ?? { betalte: 0, belop: 0, fri: 0 };
     const betalte = gebyrPerBillett ? gebyr / gebyrPerBillett : null;
-    ut[kode] = { betalte, belop: utbetalt + gebyr, fri,
+    ut[kode] = { nr, betalte, belop: utbetalt + gebyr, fri,
                  avvikBilletter: o.betalte - betalte, avvikBelop: o.belop - (utbetalt + gebyr), avvikFri: o.fri - fri,
                  stemmer: o.betalte === betalte && o.belop === utbetalt + gebyr && o.fri === fri };
   }
@@ -140,12 +142,24 @@ export function perKonsertNr(res) {
   return m;
 }
 
-/** Oppgjørsfila som rader, med de to tallene avstemmingen bruker: billetter = gebyr / gebyr per billett, billettbeløp = utbetalt + gebyr. */
+export const OPPGJOR_KOLONNER = ["Arrangement", "Fribilletter", "Gebyr (kr)", "Utbetalt (kr)"];
+
+/**
+ * Oppgjørsfila som rader, med de to tallene avstemmingen bruker: billetter = gebyr / gebyr per billett,
+ * billettbeløp = utbetalt + gebyr. Returnerer { feil } hvis fila ikke er et oppgjør.
+ */
 export function lesOppgjor(tekst, gebyrPerBillett) {
   const { kolonner, rader } = lesCsv(tekst);
+  const mangler = OPPGJOR_KOLONNER.filter(k => !kolonner.includes(k));
+  if (mangler.length) {
+    return { feil: kolonner.includes("Transaksjon") && kolonner.includes("Konsertkode")
+      ? "Dette ser ut som ordrefila. Last opp oppgjøret (én rad per konsert, med gebyr og utbetalt)."
+      : `Fila mangler ${mangler.length === 1 ? "kolonnen" : "kolonnene"} ${mangler.map(k => `«${k}»`).join(", ")}. Den må ha samme kolonner som oppgjøret fra Flytbillett.` };
+  }
+  if (!rader.length) return { feil: "Fila har ingen rader under overskriften." };
   return { kolonner, rader: rader.map(({ linje, felt }) => {
     const gebyr = tallFra(felt["Gebyr (kr)"]) ?? 0, utbetalt = tallFra(felt["Utbetalt (kr)"]) ?? 0;
-    return { linje, felt, konsert: felt["Arrangement"], billetter: gebyrPerBillett ? gebyr / gebyrPerBillett : null, belop: utbetalt + gebyr };
+    return { linje, felt, konsert: felt["Arrangement"], nr: kodeTilNr(felt["Arrangement"]), billetter: gebyrPerBillett ? gebyr / gebyrPerBillett : null, belop: utbetalt + gebyr };
   }) };
 }
 

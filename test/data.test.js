@@ -90,3 +90,15 @@ test("oppgjøret: 12 rader, 3 382 billetter regnet fra gebyret og K10 med 422", 
   assert.deepEqual([k10.billetter, k10.belop], [422, 141380]);
   assert.ok(o.kolonner.includes("Utbetalt (kr)"));
 });
+
+test("opplastet oppgjør: originalen gir samme avstemming, ordrefila og feil kolonner gir feil, K1 kobles til K01", () => {
+  const { perKonsert } = rensOrdrer(ORDRER_2026_CSV);
+  const crlf = dekodCsv(new TextEncoder().encode(OPPGJOR_2026_CSV.replace(/\r?\n/g, "\r\n")));
+  assert.deepEqual(avstemOppgjor(perKonsert, crlf, 10), avstemOppgjor(perKonsert, OPPGJOR_2026_CSV, 10));
+  assert.match(lesOppgjor(ORDRER_2026_CSV, 10).feil, /ordrefila/);
+  assert.match(lesOppgjor("a;b\n1;2", 10).feil, /mangler kolonnene/);
+  const kort = OPPGJOR_2026_CSV.replace(/^\uFEFF?/, "").split("\n").map((l, i) => i ? l.replace(/^K0(\d)/, "K$1") : l).join("\n");
+  const a = avstemOppgjor(perKonsert, kort, 10);
+  assert.equal(a.K1.stemmer, true);
+  assert.equal(Object.values(a).filter(x => x.stemmer).length, 11);
+});
