@@ -2,7 +2,7 @@
 import { beregnAlle, beregnAltI, beregnScenarioer, handlinger, aktivtScenario, velgScenario, grenser, beslutningsregler, kapasitet, kopi, raadet, utvidelserIBruk, pakkeFor, barTilSceneskift, lokaleeffektGrense, sporEndring, sesongOppstilling, kontrollMotArbeidsboka, kontrollNaa, bunnOppdelt, grenseBehov, LAVERE_SALG, varmekart, VARMEKART_SALG, VARMEKART_PAKKE_ENDRING, pakkerRundt } from "./motor.js";
 import { forslagForKonsert, besteBlanding } from "./forslag.js";
 import { SESONG_2027, SALER_2027, SCENARIOER_2027, SJANGRE, LOKALER_2026, standardSesong } from "./standard-2027.js";
-import { rensOrdrer, avstemOppgjor, dekodCsv, perKonsertNr, FORKLARTE_AVVIK } from "./data.js";
+import { rensOrdrer, avstemOppgjor, dekodCsv, perKonsertNr, lesOppgjor, FORKLARTE_AVVIK } from "./data.js";
 import { ORDRER_2026_CSV, OPPGJOR_2026_CSV, ORDRER_2026_NAVN } from "./data-2026.js";
 import { lesLokalt, lagreLokalt, slettLokalt, lastNedFil, lesFil } from "./lagring.js";
 import { tegnSaldo, tegnBidrag, tegnBro } from "./figurer.js";
@@ -1989,7 +1989,7 @@ function innebygdData() {
   }
   return innebygdCache;
 }
-const dataVis = { rader: false, slag: "alle", konsert: "alle", opplastet: null, melding: null };
+const dataVis = { oppgjor: false, rader: false, slag: "alle", konsert: "alle", opplastet: null, melding: null };
 const kodeFor = nr => `K${String(nr).padStart(2, "0")}`;
 /** Konserter med et salg i 2026 som forventet salg kan settes tilbake til (nye konserter har ikke det). */
 const harSalg2026 = k => k.salg2026 != null;
@@ -2033,6 +2033,7 @@ function renderData() {
     h("div", {}, h("span", { class: "svak" }, kilde.innebygd ? "Fila: " : "Lastet opp: "), h("strong", {}, kilde.navn),
       h("span", { class: "svak" }, kilde.innebygd ? " (casens fil, ligger i Konsertplan)" : " (bare i denne nettleseren, til siden lastes på nytt)")),
     h("div", { class: "verktoylinje" },
+      kilde.innebygd ? h("button", { type: "button", onclick: () => { dataVis.oppgjor = !dataVis.oppgjor; render(); document.getElementById("data-oppgjor")?.scrollIntoView(); } }, dataVis.oppgjor ? "Skjul oppgjøret" : "Vis oppgjøret (12 rader)") : null,
       h("button", { type: "button", onclick: () => { dataVis.rader = !dataVis.rader; render(); document.getElementById("data-rader")?.scrollIntoView(); } }, dataVis.rader ? "Skjul radene" : `Vis alle ${tall(t.rader)} radene`),
       h("button", { type: "button", onclick: () => filInput.click() }, "Last opp ny ordrefil (CSV)"),
       dataVis.opplastet ? h("button", { type: "button", class: "stille", onclick: () => { dataVis.opplastet = null; dataVis.melding = null; dataVis.konsert = "alle"; render(); } }, "Tilbake til casens fil") : null,
@@ -2096,6 +2097,20 @@ function renderData() {
   if (ukjente.length || mangler.length) sek.append(h("p", { class: "data-melding varsel" },
     ukjente.length ? `Konserter i fila som ikke er i programmet, og som ikke brukes: ${ukjente.join(", ")}. ` : "",
     mangler.length ? `Konserter i programmet uten rader i fila, som beholder forventet salg: ${mangler.map(k => kodeFor(k.nr)).join(", ")}.` : ""));
+
+  // Oppgjøret fra Flytbillett: fila som den er, pluss de to tallene avstemmingen bruker
+  if (dataVis.oppgjor && kilde.innebygd) {
+    const o = lesOppgjor(OPPGJOR_2026_CSV, GEBYR_2026);
+    const tallKol = new Set(["Konsertmåned", "Total publikumskapasitet", "Fribilletter", "Registrert oppmøte", "Gebyr (kr)", "Utbetalt (kr)"]);
+    sek.append(h("h3", { class: "data-h3", id: "data-oppgjor" }, "Oppgjøret fra Flytbillett"),
+      h("p", { class: "data-ingress" }, `Fila flytbillett-oppgjor-sceneskift-2026.csv slik den er, én rad per konsert. De to siste kolonnene er regnet her og brukes i avstemmingen over: billetter er gebyret delt på ${GEBYR_2026} kr per billett, og billettbeløpet er utbetalt pluss gebyret. Oppgjøret gir ${tall(o.rader.reduce((s, r) => s + r.billetter, 0))} billetter, ordrene ${tall(t.betalte)}. Forskjellen er K10.`),
+      h("div", { class: "tabellramme" }, h("table", { class: "data-rader data-oppgjor" },
+        h("thead", {}, h("tr", {}, ...o.kolonner.map(k => h("th", { class: tallKol.has(k) ? "hoyre" : "" }, k)),
+          h("th", { class: "hoyre data-regnet" }, "Billetter (gebyr / 10)"), h("th", { class: "hoyre data-regnet" }, "Billettbeløp (utbetalt + gebyr)"))),
+        h("tbody", {}, ...o.rader.map(r => h("tr", { class: FORKLARTE_AVVIK[r.konsert] ? "slag-refusjon" : "" },
+          ...o.kolonner.map(k => h("td", { class: tallKol.has(k) ? "hoyre tall" : "tall" }, tallKol.has(k) && k !== "Konsertmåned" ? tall(Number(r.felt[k])) : r.felt[k])),
+          h("td", { class: "hoyre tall data-regnet" }, tall(r.billetter)), h("td", { class: "hoyre tall data-regnet" }, tall(r.belop))))))));
+  }
 
   // Alle radene, med filter
   if (dataVis.rader) {

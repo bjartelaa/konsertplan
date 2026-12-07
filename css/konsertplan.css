@@ -1153,3 +1153,6 @@ tr.slag-avbrutt td, tr.slag-duplikat td { text-decoration: line-through; color: 
 tr.slag-avbrutt td:last-child, tr.slag-duplikat td:last-child { text-decoration: none; font-weight: 600; }
 tr.slag-refusjon td { background: color-mix(in srgb, #d9a400 12%, transparent); }
 tr.slag-fri td { background: color-mix(in srgb, var(--blaa, #2f6fde) 9%, transparent); }
+table.data-rader .data-regnet { font-weight: 700; background: color-mix(in srgb, var(--pluss) 7%, transparent); }
+table.data-oppgjor th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+table.data-oppgjor td, table.data-oppgjor th { padding: 6px 5px; font-size: 12.5px; }

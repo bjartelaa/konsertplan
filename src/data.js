@@ -140,6 +140,15 @@ export function perKonsertNr(res) {
   return m;
 }
 
+/** Oppgjørsfila som rader, med de to tallene avstemmingen bruker: billetter = gebyr / gebyr per billett, billettbeløp = utbetalt + gebyr. */
+export function lesOppgjor(tekst, gebyrPerBillett) {
+  const { kolonner, rader } = lesCsv(tekst);
+  return { kolonner, rader: rader.map(({ linje, felt }) => {
+    const gebyr = tallFra(felt["Gebyr (kr)"]) ?? 0, utbetalt = tallFra(felt["Utbetalt (kr)"]) ?? 0;
+    return { linje, felt, konsert: felt["Arrangement"], billetter: gebyrPerBillett ? gebyr / gebyrPerBillett : null, belop: utbetalt + gebyr };
+  }) };
+}
+
 /** Kjente avvik i 2026-dataene, forklart i forstaelse.md kap. 3. Vises bare for den innebygde fila. */
 export const FORKLARTE_AVVIK = {
   K10: "Refusjon etter utbetalingen: RF-26-0023 (2 billetter, 12.06) kom etter at oppgjøret var betalt 09.06. Ordrene er riktige.",

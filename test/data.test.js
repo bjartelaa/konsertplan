@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { perKonsertNr, rensOrdrer, avstemOppgjor, lesCsv, dekodCsv, kodeTilNr } from "../src/data.js";
+import { lesOppgjor, perKonsertNr, rensOrdrer, avstemOppgjor, lesCsv, dekodCsv, kodeTilNr } from "../src/data.js";
 import { ORDRER_2026_CSV, OPPGJOR_2026_CSV } from "../src/data-2026.js";
 import { standardSesong } from "../src/standard-2027.js";
 
@@ -80,4 +80,13 @@ test("koblingen mot programmet går på konsertnummeret: K1 og K01 er samme kons
   assert.equal(m.get(1).betalte, 5);
   assert.equal(m.get(12).betalte, 1);
   assert.equal(perKonsertNr(rensOrdrer(ORDRER_2026_CSV)).size, 12);
+});
+
+test("oppgjøret: 12 rader, 3 382 billetter regnet fra gebyret og K10 med 422", () => {
+  const o = lesOppgjor(OPPGJOR_2026_CSV, 10);
+  assert.equal(o.rader.length, 12);
+  assert.equal(o.rader.reduce((s, r) => s + r.billetter, 0), 3382);
+  const k10 = o.rader.find(r => r.konsert === "K10");
+  assert.deepEqual([k10.billetter, k10.belop], [422, 141380]);
+  assert.ok(o.kolonner.includes("Utbetalt (kr)"));
 });
