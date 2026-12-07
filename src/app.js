@@ -987,7 +987,7 @@ function varmekartDel(gr, s) {
     tegn();
     return h("div", { class: "glider" }, h("label", {}, h("span", {}, navn), verdi), inp,
       h("div", { class: "ende" }, h("span", {}, vis(min)), h("span", {}, `basis ${vis(basis)}`), h("span", {}, vis(max))),
-      h("p", { class: "vk-glider-merknad liten svak" }, merknad));
+      fork("p", "vk-glider-merknad liten svak", merknad));
   };
   const glidere = h("div", { class: "glidere vk-glidere" },
     vkGlider("Inntekt: billettpris", "billettpris", 300, 400, 5, kr, "Modellen antar samme salg uansett pris, så en høyere pris ser bedre ut enn den er."),
@@ -998,7 +998,7 @@ function varmekartDel(gr, s) {
 
   return h("div", { class: "varmekart" },
     h("h3", { class: "grenser-tittel", id: "varmekart", "data-meny": "Varmekart" }, "Salg og pakkepris samtidig"),
-    h("p", { class: "vk-ingress" }, "Hver rute er én kombinasjon av salg og pakkepris for salen du velger. Tallet er nåverdien i tusen kroner. Fargen viser om salen tjener penger og holder rammen. Pakkeprisen nå står i midtraden, med 5 og 10 % over og under. Ringen er der vi står nå. Gliderne under kartet endrer billettprisen og pakkeprisen, og da tegnes kartet på nytt."),
+    fork("p", "vk-ingress", "Hver rute er én kombinasjon av salg og pakkepris for salen du velger. Tallet er nåverdien i tusen kroner. Fargen viser om salen tjener penger og holder rammen. Pakkeprisen nå står i midtraden, med 5 og 10 % over og under. Ringen er der vi står nå. Gliderne under kartet endrer billettprisen og pakkeprisen, og da tegnes kartet på nytt."),
     fork("p", "vk-ingress svak", `Samme spørsmål som datatabellene i arbeidsboka (arket Usikkerhet del 2), med salget i steg på 5 %. De andre forutsetningene er som nå. Kolonnen ${pst(LAVERE_SALG)} er testen bak rådet: salen må holde rammen der. Vi bruker salget og ikke billettprisen på aksen fordi modellen antar samme salg uansett pris. Gliderne under kartet er de samme verdiene som i Forutsetninger og gliderne øverst, så resten av siden følger med når du slipper.`),
     knapper,
     h("div", { class: "vk-forklaring" },
@@ -1301,12 +1301,12 @@ function renderKontroll(main) {
 
   main.append(h("section", { class: "seksjon" },
     h("h2", { id: "kontroll-topp", "data-meny": "Oversikt" }, "Kontroll"),
-    h("p", { class: "ingress kontroll-ingress" }, "Konsertplan regner selv og leser ikke arbeidsboka. Derfor må den vise at den regner likt. Kontrollene er de samme som i arket Kontroller i arbeidsboka, og de regnes på nytt hver gang siden tegnes."),
+    fork("p", "ingress kontroll-ingress", "Konsertplan regner selv og leser ikke arbeidsboka. Derfor må den vise at den regner likt. Kontrollene er de samme som i arket Kontroller i arbeidsboka, og de regnes på nytt hver gang siden tegnes."),
     h("div", { class: `kontroll-sum ${ok === antall ? "ok" : "feil"}` }, `${ok} av ${antall} kontroller er OK`)));
 
   main.append(h("section", { class: "seksjon" },
     h("h2", { id: "kontroll-arbeidsboka", "data-meny": "Mot arbeidsboka" }, "1. Samme tall som arbeidsboka"),
-    h("p", { class: "ingress kontroll-ingress" }, "Motoren regner casen slik oppgaven beskriver den, uansett hva gliderne står på nå, og sammenligner med tallene i arket Kontroller. Grensetestene er ytterpunktene: ingen solgte billetter, og fullt hus på alle konsertene."),
+    fork("p", "ingress kontroll-ingress", "Motoren regner casen slik oppgaven beskriver den, uansett hva gliderne står på nå, og sammenligner med tallene i arket Kontroller. Grensetestene er ytterpunktene: ingen solgte billetter, og fullt hus på alle konsertene."),
     h("div", { class: "tabellramme" }, h("table", { class: "kontroll" },
       h("thead", {}, h("tr", {}, h("th", {}, "Kontroll"), ...salIder.map(id => h("th", { class: "hoyre" }, `${id}: ${navnPaa(id)}`)), h("th", {}, "Arket Kontroller"), h("th", {}, ""))),
       h("tbody", {}, ...mot.map(k => h("tr", {},
@@ -1317,13 +1317,14 @@ function renderKontroll(main) {
         h("td", {}, merke(k.ok))))))),
     (() => { const g = grenseBehov(standardSesong()); const liste = k => salIder.map(id => `${id} ${kr(g[id][k])}`).join(", ");
       return h("p", { class: "kontroll-grense" }, h("strong", {}, "Finansieringsbehovet i ytterpunktene: "),
-        `ingen salg gir ${liste("ingenSalg")}, fordi alt må betales og ingenting kommer inn. Utsolgt hver kveld gir fortsatt ${liste("utsolgt")}, fordi pakkene betales før billettpengene kommer. Arket Kontroller har netto for de samme ytterpunktene.`); })(),
-    h("p", { class: "notat" }, "Arbeidsbokas tall ble også regnet uavhengig i Python. Alle tre gir samme svar på kronen (Excel og Python skiller seg med under 1 kr på nåverdien).")));
+        `ingen salg gir ${liste("ingenSalg")}`, fork("span", "", ", fordi alt må betales og ingenting kommer inn"), `. Utsolgt hver kveld gir ${liste("utsolgt")}`,
+        fork("span", "", ", fordi pakkene betales før billettpengene kommer. Arket Kontroller har netto for de samme ytterpunktene"), "."); })(),
+    fork("p", "notat", "Arbeidsbokas tall ble også regnet uavhengig i Python. Alle tre gir samme svar på kronen (Excel og Python skiller seg med under 1 kr på nåverdien).")));
 
   const kol = naa.planer;
   main.append(h("section", { class: "seksjon" },
     h("h2", { id: "kontroll-naa", "data-meny": "Henger sammen nå" }, "2. Tallene henger sammen, med verdiene nå"),
-    h("p", { class: "ingress kontroll-ingress" }, "Samme tall regnet på to måter skal bli like. Disse følger gliderne og forutsetningene, så de gjelder også for egne verdier. Tallet til venstre er den andre måten, tallet til høyre er det Konsertplan viser."),
+    fork("p", "ingress kontroll-ingress", "Samme tall regnet på to måter skal bli like. Disse følger gliderne og forutsetningene, så de gjelder også for egne verdier. Tallet til venstre er den andre måten, tallet til høyre er det Konsertplan viser."),
     h("div", { class: "tabellramme" }, h("table", { class: "kontroll" },
       h("thead", {}, h("tr", {}, h("th", {}, "Kontroll"), ...kol.map(p => h("th", { class: "hoyre" }, p.id === "egen" ? p.navn : `${p.id}: ${p.navn}`)), h("th", {}, "Arket Kontroller"), h("th", {}, ""))),
       h("tbody", {}, ...naa.rader.map(k => h("tr", {},
@@ -1344,7 +1345,7 @@ function renderKontroll(main) {
     const inn = b.oppgjor - b.leie;
     const navn = `${ref}: ${navnPaa(ref)}`;
     rim.append(
-      h("p", { class: "ingress kontroll-ingress" }, `Finansieringsbehovet for ${navn} er ${kr(b.behov)}. Det er saldoen ved slutten av ${mnd(b.t)}, der den er lavest. Delt opp i postene betalt og kommet inn til da, kan tallet sjekkes i hodet mot casen:`),
+      fork("p", "ingress kontroll-ingress", `Finansieringsbehovet for ${navn} er ${kr(b.behov)}. Det er saldoen ved slutten av ${mnd(b.t)}, der den er lavest. Delt opp i postene betalt og kommet inn til da, kan tallet sjekkes i hodet mot casen:`),
       h("div", { class: "tabellramme kontroll-bunn" }, h("table", { class: "kontroll" }, h("tbody", {},
         h("tr", {}, h("td", {}, "Pakker betalt"), h("td", { class: "hoyre tall" }, rundt(b.pakke))),
         h("tr", {}, h("td", {}, "minus billettoppgjør inn, etter leie"), h("td", { class: "hoyre tall" }, "− " + rundt(inn))),
@@ -1352,7 +1353,7 @@ function renderKontroll(main) {
         Math.abs(b.annet) >= 1 ? h("tr", {}, h("td", {}, "pluss uforutsett og ekstra markedsføring"), h("td", { class: "hoyre tall" }, "+ " + rundt(b.annet))) : null,
         h("tr", { class: "sum" }, h("td", {}, "Omtrent"), h("td", { class: "hoyre tall" }, rundt(b.pakke - inn + b.utgift + b.annet))),
         h("tr", {}, h("td", { class: "svak" }, "Konsertplan"), h("td", { class: "hoyre tall svak" }, kr(b.behov)))))),
-      h("p", { class: "notat" }, "Dette er ikke en uavhengig regning, men tallet delt opp i biter som er lette å kjenne igjen. I casen for C: pakkene for januar, februar og halve mars er 5 × 60 000 kr, og bare januaroppgjøret har kommet inn."));
+      fork("p", "notat", "Dette er ikke en uavhengig regning, men tallet delt opp i biter som er lette å kjenne igjen. I casen for C: pakkene for januar, februar og halve mars er 5 × 60 000 kr, og bare januaroppgjøret har kommet inn."));
   } else {
     rim.append(h("p", { class: "ingress kontroll-ingress" }, "Saldoen går aldri under null med verdiene nå, så det er ingen bunn å dele opp."));
   }
@@ -1360,8 +1361,8 @@ function renderKontroll(main) {
 
   main.append(h("section", { class: "seksjon" },
     h("h2", { id: "kontroll-mer", "data-meny": "Skjulte antakelser" }, "Det kontrollene ikke sjekker"),
-    h("p", { class: "ingress kontroll-ingress" }, `Kontrollene bekrefter regningen, ikke antakelsene. Tallene tar for gitt at salget blir som i 2026, at billettoppgjøret kommer ${(d.sesong.oppgjorEtter ?? 1) === 1 ? "måneden etter" : `${d.sesong.oppgjorEtter} måneder etter`}, at saldoen ved månedsslutt er det som trengs, og at det ikke er andre kostnader enn i casen. Antakelsene står i Forutsetninger og kan endres der.`),
-    h("p", { class: "notat" }, "I tillegg kjøres automatiske tester i koden før hver ny versjon av Konsertplan publiseres. De krever samme tall som arbeidsboka på kronen, også i alle fem scenarioene og hele varmekartet.")));
+    fork("p", "ingress kontroll-ingress", `Kontrollene bekrefter regningen, ikke antakelsene. Tallene tar for gitt at salget blir som i 2026, at billettoppgjøret kommer ${(d.sesong.oppgjorEtter ?? 1) === 1 ? "måneden etter" : `${d.sesong.oppgjorEtter} måneder etter`}, at saldoen ved månedsslutt er det som trengs, og at det ikke er andre kostnader enn i casen. Antakelsene står i Forutsetninger og kan endres der.`),
+    fork("p", "notat", "I tillegg kjøres automatiske tester i koden før hver ny versjon av Konsertplan publiseres. De krever samme tall som arbeidsboka på kronen, også i alle fem scenarioene og hele varmekartet.")));
 }
 
 function stripp(s) { const { bilde, kilde, beskrivelse, ...rest } = s; return rest; }
@@ -2024,7 +2025,7 @@ function renderData() {
   const res2 = beregnAlle(d.sesong, d.saler, d.program).egen;
   const sek = h("section", { class: "seksjon data-seksjon", id: "data", "data-meny": "Data" },
     h("h2", {}, "Data: billettsalget i 2026"),
-    h("p", { class: "ingress data-ingress" }, "Forventet salg per konsert kommer fra ordreeksporten fra Flytbillett: én rad per ordre og refusjon. Her er fila, rensingen og summen per konsert, med de samme reglene som Power Query og arket Avstemming i arbeidsboka."));
+    fork("p", "ingress data-ingress", "Forventet salg per konsert kommer fra ordreeksporten fra Flytbillett: én rad per ordre og refusjon. Her er fila, rensingen og summen per konsert, med de samme reglene som Power Query og arket Avstemming i arbeidsboka."));
 
   // Kilde og knapper
   const filInput = h("input", { type: "file", accept: ".csv,text/csv", hidden: true, onchange: e => { const f = e.target.files?.[0]; if (f) lastOppOrdrer(f); e.target.value = ""; } });
@@ -2085,7 +2086,7 @@ function renderData() {
     ...(visAvstemming ? [h("td", { class: "hoyre tall" }, tall(sum(Object.values(kilde.avstemt).map(a => a.betalte)))), h("td", {}, `${Object.values(kilde.avstemt).filter(a => a.stemmer).length} av ${Object.keys(kilde.avstemt).length}`)] : []),
     h("td", { class: "hoyre tall" }, tall(sum(d.program.map(k => k.forventetSalg)))), h("td", { class: "hoyre tall" }, tall(sum(res2.perKonsert.map(k => k.n)))));
   sek.append(h("h3", { class: "data-h3" }, "2. Per konsert: fra ordrene til salget i planen"),
-    h("p", { class: "data-ingress" }, visAvstemming
+    fork("p", "data-ingress", visAvstemming
       ? "Betalte billetter i ordrene sammenlignes med oppgjøret (gebyret delt på 10 kr per billett). Forventet salg i Program er Majas premiss: samme salg som i 2026. Solgt i planen er forventet salg med etterspørselen nå, men aldri mer enn det er plass til i salen."
       : "Den opplastede fila avstemmes ikke mot oppgjøret, fordi oppgjørsfila hører til casens fil. Gul kolonne: forventet salg i Program er ulikt det fila sier. «Bruk som forventet salg» setter det fra fila."),
     h("div", { class: "tabellramme" }, h("table", { class: "kontroll data-konserter" }, h("thead", {}, h("tr", {}, ...hode)), h("tbody", {}, ...rader, fot))));
@@ -2103,7 +2104,7 @@ function renderData() {
     const o = lesOppgjor(OPPGJOR_2026_CSV, GEBYR_2026);
     const tallKol = new Set(["Konsertmåned", "Total publikumskapasitet", "Fribilletter", "Registrert oppmøte", "Gebyr (kr)", "Utbetalt (kr)"]);
     sek.append(h("h3", { class: "data-h3", id: "data-oppgjor" }, "Oppgjøret fra Flytbillett"),
-      h("p", { class: "data-ingress" }, `Fila flytbillett-oppgjor-sceneskift-2026.csv slik den er, én rad per konsert. De to siste kolonnene er regnet her og brukes i avstemmingen over: billetter er gebyret delt på ${GEBYR_2026} kr per billett, og billettbeløpet er utbetalt pluss gebyret. Oppgjøret gir ${tall(o.rader.reduce((s, r) => s + r.billetter, 0))} billetter, ordrene ${tall(t.betalte)}. Forskjellen er K10.`),
+      fork("p", "data-ingress", `Fila flytbillett-oppgjor-sceneskift-2026.csv slik den er, én rad per konsert. De to siste kolonnene er regnet her og brukes i avstemmingen over: billetter er gebyret delt på ${GEBYR_2026} kr per billett, og billettbeløpet er utbetalt pluss gebyret. Oppgjøret gir ${tall(o.rader.reduce((s, r) => s + r.billetter, 0))} billetter, ordrene ${tall(t.betalte)}. Forskjellen er K10.`),
       h("div", { class: "tabellramme" }, h("table", { class: "data-rader data-oppgjor" },
         h("thead", {}, h("tr", {}, ...o.kolonner.map(k => h("th", { class: tallKol.has(k) ? "hoyre" : "" }, k)),
           h("th", { class: "hoyre data-regnet" }, "Billetter (gebyr / 10)"), h("th", { class: "hoyre data-regnet" }, "Billettbeløp (utbetalt + gebyr)"))),
@@ -2125,7 +2126,7 @@ function renderData() {
         ...koder.map(k => h("option", { value: k, selected: dataVis.konsert === k }, k))));
     const kol = ["Linje", "Transaksjon", "Tidspunkt", "Konsert", "Type", "Status", "Billettype", "Kanal", "Antall", "Beløp", "I rensingen"];
     sek.append(h("h3", { class: "data-h3", id: "data-rader" }, "3. Alle radene i fila"),
-      h("p", { class: "data-ingress" }, `Viser ${tall(synlige.length)} av ${tall(res.rader.length)} rader. Linje er linjenummeret i CSV-fila (overskriften er linje 1), som i Excel. Rader som tas bort er gjennomstreket.`),
+      h("p", { class: "data-ingress" }, `Viser ${tall(synlige.length)} av ${tall(res.rader.length)} rader.`, fork("span", "", " Linje er linjenummeret i CSV-fila (overskriften er linje 1), som i Excel. Rader som tas bort er gjennomstreket.")),
       filtre,
       h("div", { class: "tabellramme data-radramme" }, h("table", { class: "data-rader" },
         h("thead", {}, h("tr", {}, ...kol.map((k, i) => h("th", { class: i >= 8 && i <= 9 ? "hoyre" : "" }, k)))),
