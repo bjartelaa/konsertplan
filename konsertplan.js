@@ -895,34 +895,45 @@ function dekodCsv(bytes) {
   try { return new TextDecoder("windows-1252").decode(bytes); } catch { return utf8; }
 }
 
-/** Én CSV-linje til felt. Tåler felt i anførselstegn med skilletegn inni. */
-function splittLinje(linje, skille) {
-  const felt = []; let cur = "", q = false;
-  for (let i = 0; i < linje.length; i++) {
-    const c = linje[i];
-    if (q) { if (c === '"' && linje[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
-    else if (c === '"') q = true;
-    else if (c === skille) { felt.push(cur); cur = ""; }
-    else cur += c;
-  }
-  felt.push(cur);
-  return felt.map(f => f.trim());
-}
-
-/** CSV-tekst til { kolonner, rader }. Skilletegn ; eller , (det som står i overskriften). BOM og \r\n tåles. */
+/**
+ * CSV-tekst til { kolonner, rader }. Skilletegn ; eller , (det som står i overskriften). Tåler BOM, \r\n,
+ * felt i anførselstegn (også med skilletegn og linjeskift inni) og tomme rader som Excel lager (;;;;;).
+ */
 function lesCsv(tekst) {
-  const linjer = String(tekst).replace(/^﻿/, "").split(/\r?\n/).filter(l => l.trim() !== "");
-  if (!linjer.length) return { kolonner: [], rader: [] };
-  const skille = linjer[0].split(";").length >= linjer[0].split(",").length ? ";" : ",";
-  const kolonner = splittLinje(linjer[0], skille);
-  const rader = linjer.slice(1).map((l, i) => {
-    const f = splittLinje(l, skille);
-    return { linje: i + 2, felt: Object.fromEntries(kolonner.map((k, j) => [k, f[j] ?? ""])) };
-  });
+  const s = String(tekst ?? "").replace(/^\uFEFF/, "");
+  const forste = s.split(/\r?\n/, 1)[0] ?? "";
+  const skille = forste.split(";").length >= forste.split(",").length ? ";" : ",";
+  const poster = [];   // [{ linje, felt }]
+  let felt = [], cur = "", q = false, linje = 1, start = 1;
+  const slutt = () => { felt.push(cur.trim()); if (felt.some(f => f !== "")) poster.push({ linje: start, felt }); felt = []; cur = ""; };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === '"' && s[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') q = false;
+      else { if (c === "\n") linje++; cur += c; }
+    } else if (c === '"') q = true;
+    else if (c === skille) { felt.push(cur.trim()); cur = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && s[i + 1] === "\n") i++;
+      slutt(); linje++; start = linje;
+    } else cur += c;
+  }
+  if (cur !== "" || felt.length) slutt();
+  if (!poster.length) return { kolonner: [], rader: [] };
+  const kolonner = poster[0].felt;
+  const rader = poster.slice(1).map(p => ({ linje: p.linje, felt: Object.fromEntries(kolonner.map((k, j) => [k, p.felt[j] ?? ""])) }));
   return { kolonner, rader };
 }
 
-const tallFra = v => { const n = Number(String(v ?? "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
+/** Tall fra en celle: «1 234», «1234,50» og «1.234,50» (norsk Excel) og «1234.50». Tomt eller ugyldig gir null. */
+function tallFra(v) {
+  let s = String(v ?? "").replace(/[\s\u00A0\u202F]/g, "");
+  if (s === "") return null;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
 /** «K01» → 1. Koblingen mellom ordrene og programmet. */
 function kodeTilNr(kode) { const m = String(kode ?? "").match(/(\d+)/); return m ? Number(m[1]) : null; }
 
@@ -942,15 +953,21 @@ function rensOrdrer(tekst) {
   }
   if (!rader.length) return { feil: "Fila har ingen rader under overskriften." };
   const advarsler = [];
+  let positiveRefusjoner = 0;
   const sett = new Map();
   const ut = rader.map(r => {
     const f = r.felt;
-    const antall = tallFra(f["Antall"]), belop = tallFra(f["Beløp (kr)"]);
+    let antall = tallFra(f["Antall"]), belop = tallFra(f["Beløp (kr)"]);
     if (antall === null) advarsler.push(`Linje ${r.linje}: antallet «${f["Antall"]}» er ikke et tall og telles som 0.`);
+    else if (!Number.isInteger(antall)) advarsler.push(`Linje ${r.linje}: antallet ${f["Antall"]} er ikke et helt tall.`);
+    if (belop === null) advarsler.push(`Linje ${r.linje}: beløpet «${f["Beløp (kr)"]}» er ikke et tall og telles som 0.`);
+    if (!f["Konsertkode"] || kodeTilNr(f["Konsertkode"]) === null) advarsler.push(`Linje ${r.linje}: konsertkoden «${f["Konsertkode"]}» har ikke noe nummer og kan ikke kobles til programmet.`);
+    const refusjon = /^refusjon/i.test(f["Type"]);
+    // Refusjoner trekkes fra. Noen eksporter skriver dem med positivt antall: de regnes som negative
+    if (refusjon && ((antall ?? 0) > 0 || (belop ?? 0) > 0)) { positiveRefusjoner++; antall = -Math.abs(antall ?? 0); belop = -Math.abs(belop ?? 0); }
     const rad = { linje: r.linje, transaksjon: f["Transaksjon"], tidspunkt: f["Tidspunkt"] ?? "", konsert: f["Konsertkode"], type: f["Type"],
                   status: f["Status"], billettype: f["Billettype"], kanal: f["Kanal"] ?? "", gjelder: f["Gjelder ordre"] ?? "",
                   antall: antall ?? 0, belop: belop ?? 0 };
-    const refusjon = /^refusjon/i.test(rad.type);
     const fri = /^fribillett/i.test(rad.billettype);
     if (/^avbrutt/i.test(rad.status)) rad.slag = "avbrutt";
     else {
@@ -966,6 +983,7 @@ function rensOrdrer(tekst) {
     rad.refusjon = refusjon; rad.fri = fri;
     return rad;
   });
+  if (positiveRefusjoner) advarsler.unshift(`${positiveRefusjoner} ${positiveRefusjoner === 1 ? "refusjon står" : "refusjoner står"} med positivt antall eller beløp. De er regnet som negative, altså trukket fra.`);
   const sum = (liste, felt = "antall") => liste.reduce((t, r) => t + r[felt], 0);
   const renset = ut.filter(r => r.slag !== "avbrutt" && r.slag !== "duplikat");
   const avbrutte = ut.filter(r => r.slag === "avbrutt"), duplikater = ut.filter(r => r.slag === "duplikat");
@@ -973,10 +991,12 @@ function rensOrdrer(tekst) {
   const trinn = {
     rader: ut.length, ordrerader: ut.filter(r => !r.refusjon).length, refusjonsrader: ut.filter(r => r.refusjon).length,
     billetterIOrdrene: sum(ut.filter(r => !r.refusjon)),
-    avbrutte: avbrutte.length, avbrutteBilletter: sum(avbrutte.filter(r => !r.refusjon)) - sum(avbrutte.filter(r => r.refusjon)),
-    duplikater: duplikater.length, duplikatBilletter: sum(duplikater.filter(r => !r.refusjon)) - sum(duplikater.filter(r => r.refusjon)),
+    // Billettveien: billetter i ordrene − avbrutte − duplikater − refusjoner − fribilletter = betalte. Avbrutte og dupliserte
+    // refusjoner er aldri trukket fra, så bare ordrene telles når de tas bort (radene telles likevel)
+    avbrutte: avbrutte.length, avbrutteBilletter: sum(avbrutte.filter(r => !r.refusjon)),
+    duplikater: duplikater.length, duplikatBilletter: sum(duplikater.filter(r => !r.refusjon)),
     renset: renset.length,
-    refusjoner: renset.filter(r => r.refusjon).length, refusjonBilletter: -sum(renset.filter(r => r.refusjon)),
+    refusjoner: renset.filter(r => r.refusjon).length, refusjonBilletter: -sum(renset.filter(r => r.refusjon)) || 0,
     friRader: renset.filter(r => r.fri).length, friBilletter: sum(renset.filter(r => r.fri)),
     betalte: sum(betaltRader), belop: sum(betaltRader, "belop"),
   };
@@ -1006,7 +1026,7 @@ function avstemOppgjor(perKonsert, oppgjorTekst, gebyrPerBillett) {
     const betalte = gebyrPerBillett ? gebyr / gebyrPerBillett : null;
     ut[kode] = { nr, betalte, belop: utbetalt + gebyr, fri,
                  avvikBilletter: o.betalte - betalte, avvikBelop: o.belop - (utbetalt + gebyr), avvikFri: o.fri - fri,
-                 stemmer: o.betalte === betalte && o.belop === utbetalt + gebyr && o.fri === fri };
+                 stemmer: Math.abs(o.betalte - betalte) < 1e-6 && Math.abs(o.belop - (utbetalt + gebyr)) < 0.5 && Math.abs(o.fri - fri) < 1e-6 };
   }
   return ut;
 }
@@ -1775,7 +1795,7 @@ function chatForslag(t) {
 // ---- src/app.js ----
 // Konsertplan: tilstand og rendering. Alt regnes på nytt ved hver endring.
 
-const tall = v => Math.round(v ?? 0).toLocaleString("nb-NO");
+const tall = v => (Math.round(v ?? 0) || 0).toLocaleString("nb-NO");   // || 0: aldri «−0»
 const kr = v => tall(v) + " kr";
 const pst = v => Math.round(v * 100) + " %";
 /**
@@ -3092,6 +3112,7 @@ function renderKontroll(main) {
   main.append(h("section", { class: "seksjon" },
     h("h2", { id: "kontroll-naa", "data-meny": "Henger sammen nå" }, "2. Tallene henger sammen, med verdiene nå"),
     fork("p", "ingress kontroll-ingress", "Samme tall regnet på to måter skal bli like. Disse følger gliderne og forutsetningene, så de gjelder også for egne verdier. Tallet til venstre er den andre måten, tallet til høyre er det Konsertplan viser."),
+    fork("p", "notat", "Netto per konsert og pakketesten er uavhengige regninger. Nåverdien og saldoen er samme regning skrevet på en annen måte, som i arket Kontroller: de fanger skrivefeil i formlene, ikke feil i selve metoden."),
     h("div", { class: "tabellramme" }, h("table", { class: "kontroll" },
       h("thead", {}, h("tr", {}, h("th", {}, "Kontroll"), ...kol.map(p => h("th", { class: "hoyre" }, p.id === "egen" ? p.navn : `${p.id}: ${p.navn}`)), h("th", {}, "Arket Kontroller"), h("th", {}, ""))),
       h("tbody", {}, ...naa.rader.map(k => h("tr", {},
@@ -3759,10 +3780,15 @@ function innebygdData() {
 }
 const dataVis = { oppgjor: false, rader: false, oppgjorOpplastet: null, slag: "alle", konsert: "alle", opplastet: null, melding: null };
 const kodeFor = nr => `K${String(nr).padStart(2, "0")}`;
+/** Lastes casens egen fil opp igjen, regnes den som casens (K10 forklart, avstemming vises). Sammenligner innholdet uten BOM og linjeskiftform. */
+const normTekst = s => String(s ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+const somCasen = (tekst, casens) => normTekst(tekst) === normTekst(casens);
+const erCasen = k => k.innebygd || k.somCasen;
 /** «Nullstill til 2027»: tilbake til casens filer og ingen filtre. */
 function nullstillData() { Object.assign(dataVis, { oppgjor: false, rader: false, slag: "alle", konsert: "alle", opplastet: null, oppgjorOpplastet: null, melding: null }); }
 /** Konserter med et salg i 2026 som forventet salg kan settes tilbake til (nye konserter har ikke det). */
 const harSalg2026 = k => k.salg2026 != null;
+const ent = (n, en, fler) => `${tall(n)} ${Math.abs(Math.round(n)) === 1 ? en : fler}`;   // «−1 billett», «−2 billetter»
 const SLAG_NAVN = { ordre: "Ordre", refusjon: "Refusjon", fri: "Fribillett", avbrutt: "Avbrutt, tas bort", duplikat: "Duplikat, tas bort" };
 
 async function lastOppOrdrer(fil) {
@@ -3770,7 +3796,7 @@ async function lastOppOrdrer(fil) {
     const tekst = dekodCsv(new Uint8Array(await fil.arrayBuffer()));
     const res = rensOrdrer(tekst);
     if (res.feil) { dataVis.melding = { type: "feil", tekst: `${fil.name}: ${res.feil}` }; }
-    else { dataVis.opplastet = { navn: fil.name, innebygd: false, res }; dataVis.melding = null; dataVis.konsert = "alle"; }
+    else { dataVis.opplastet = { navn: fil.name, innebygd: false, somCasen: somCasen(tekst, ORDRER_2026_CSV), res }; dataVis.melding = null; dataVis.konsert = "alle"; }
   } catch (e) { dataVis.melding = { type: "feil", tekst: `Kunne ikke lese ${fil.name}: ${e.message}` }; }
   render();
   document.getElementById("data")?.scrollIntoView();
@@ -3781,7 +3807,7 @@ async function lastOppOppgjor(fil) {
     const tekst = dekodCsv(new Uint8Array(await fil.arrayBuffer()));
     const o = lesOppgjor(tekst, GEBYR_2026);
     if (o.feil) dataVis.melding = { type: "feil", tekst: `${fil.name}: ${o.feil}` };
-    else { dataVis.oppgjorOpplastet = { navn: fil.name, innebygd: false, tekst }; dataVis.melding = null; }
+    else { dataVis.oppgjorOpplastet = { navn: fil.name, innebygd: false, somCasen: somCasen(tekst, OPPGJOR_2026_CSV), tekst }; dataVis.melding = null; }
   } catch (e) { dataVis.melding = { type: "feil", tekst: `Kunne ikke lese ${fil.name}: ${e.message}` }; }
   render();
   document.getElementById("data")?.scrollIntoView();
@@ -3815,7 +3841,7 @@ function renderData() {
   const avvikProgram = d.program.some(k => harSalg2026(k) && k.forventetSalg !== k.salg2026);
   const fillinje = (etikett, k, vis, antall, tilVis, lastOpp, input, tilbake) => h("div", { class: "data-fil" },
     h("div", { class: "data-fil-navn" }, h("span", { class: "svak" }, `${etikett}: `), h("strong", {}, k.navn),
-      h("span", { class: "svak" }, k.innebygd ? " (casens fil)" : " (lastet opp, bare i denne nettleseren)")),
+      h("span", { class: "svak" }, k.innebygd ? " (casens fil)" : k.somCasen ? " (lastet opp, samme innhold som casens fil)" : " (lastet opp, bare i denne nettleseren)")),
     h("div", { class: "verktoylinje" },
       h("button", { type: "button", onclick: tilVis }, vis ? `Skjul ${etikett.toLowerCase()}` : `Vis ${etikett.toLowerCase()} (${tall(antall)} rader)`),
       h("button", { type: "button", onclick: () => input.click() }, lastOpp),
@@ -3849,9 +3875,9 @@ function renderData() {
   // Per konsert: fra ordrene til salget i planen
   // Avstemmingen vises når oppgjøret kan sammenlignes med ordrene: begge fra casen, eller et opplastet oppgjør.
   // En opplastet ordrefil mot casens oppgjør ville gitt falske avvik.
-  const visAvstemming = !(!kilde.innebygd && oppgjorKilde.innebygd);
-  const begeCasen = kilde.innebygd && oppgjorKilde.innebygd;
-  const avstemt = visAvstemming ? (begeCasen ? kilde.avstemt : avstemOppgjor(res.perKonsert, oppgjorKilde.tekst, GEBYR_2026)) : null;
+  const visAvstemming = !(!erCasen(kilde) && erCasen(oppgjorKilde));
+  const begeCasen = erCasen(kilde) && erCasen(oppgjorKilde);
+  const avstemt = visAvstemming ? (kilde.avstemt && oppgjorKilde.innebygd ? kilde.avstemt : avstemOppgjor(res.perKonsert, oppgjorKilde.tekst, GEBYR_2026)) : null;
   const avstemtNr = new Map(Object.values(avstemt ?? {}).map(a => [a.nr, a]));
   const perNr = perKonsertNr(res);
   const kjente = new Set(d.program.map(k => k.nr));
@@ -3863,8 +3889,8 @@ function renderData() {
     const kode = kodeFor(k.nr), p = perNr.get(k.nr), a = avstemtNr.get(k.nr), forklart = begeCasen ? FORKLARTE_AVVIK[kode] : null;
     const pk = res2.perKonsert[i];
     const stemmer = a ? (a.stemmer ? h("span", { class: "kontroll-merke ok" }, "Ja")
-      : forklart ? h("span", { class: "data-forklart", title: forklart }, h("span", { class: "kontroll-merke forklart" }, `${tall(a.avvikBilletter)} billetter`), h("div", { class: "liten svak" }, forklart))
-      : h("span", { class: "kontroll-merke feil" }, a.avvikBilletter ? `${tall(a.avvikBilletter)} billetter` : `${tall(a.avvikBelop)} kr`)) : visAvstemming ? h("span", { class: "svak" }, "ikke i oppgjøret") : null;
+      : forklart ? h("span", { class: "data-forklart", title: forklart }, h("span", { class: "kontroll-merke forklart" }, ent(a.avvikBilletter, "billett", "billetter")), h("div", { class: "liten svak" }, forklart))
+      : h("span", { class: "kontroll-merke feil" }, a.avvikBilletter ? ent(a.avvikBilletter, "billett", "billetter") : Math.abs(a.avvikBelop) >= 0.5 ? `${tall(a.avvikBelop)} kr` : ent(a.avvikFri, "fribillett", "fribilletter"))) : visAvstemming ? h("span", { class: "svak" }, "ikke i oppgjøret") : null;
     const ulik = p && p.betalte !== k.forventetSalg;
     return h("tr", {},
       h("td", {}, h("strong", {}, kode), " ", k.artist ?? ""),
@@ -3901,7 +3927,7 @@ function renderData() {
         h("thead", {}, h("tr", {}, ...o.kolonner.map(k => h("th", { class: tallKol.has(k) ? "hoyre" : "" }, k)),
           h("th", { class: "hoyre data-regnet" }, "Billetter (gebyr / 10)"), h("th", { class: "hoyre data-regnet" }, "Billettbeløp (utbetalt + gebyr)"))),
         h("tbody", {}, ...o.rader.map(r => h("tr", { class: (begeCasen && FORKLARTE_AVVIK[r.konsert]) || (avstemt?.[r.konsert] && !avstemt[r.konsert].stemmer) ? "slag-refusjon" : "" },
-          ...o.kolonner.map(k => h("td", { class: tallKol.has(k) ? "hoyre tall" : "tall" }, tallKol.has(k) && k !== "Konsertmåned" ? tall(Number(r.felt[k])) : r.felt[k])),
+          ...o.kolonner.map(k => h("td", { class: tallKol.has(k) ? "hoyre tall" : "tall" }, tallKol.has(k) && k !== "Konsertmåned" ? (tallFra(r.felt[k]) === null ? r.felt[k] : tall(tallFra(r.felt[k]))) : r.felt[k])),
           h("td", { class: "hoyre tall data-regnet" }, tall(r.billetter)), h("td", { class: "hoyre tall data-regnet" }, tall(r.belop))))))));
   }
 

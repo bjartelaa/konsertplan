@@ -103,3 +103,56 @@ test("opplastet oppgjør: originalen gir samme avstemming, ordrefila og feil kol
   assert.equal(a.K1.stemmer, true);
   assert.equal(Object.values(a).filter(x => x.stemmer).length, 11);
 });
+
+/* ---------- Kanttester (7.12.2026): feil funnet ved gjennomgang ---------- */
+const HODE = "Transaksjon;Konsertkode;Type;Status;Billettype;Antall;Beløp (kr)";
+
+test("felt i anførselstegn med linjeskift inni, og tomme ;;;-rader fra Excel, lager ikke ekstra rader", () => {
+  const t = [HODE, 'A1;K01;Ordre;Fullført;"Ordinær\nmed linjeskift";2;700', ";;;;;;", "", "A2;K01;Ordre;Fullført;Ordinær;1;350", ";;;;;;"].join("\r\n");
+  const r = rensOrdrer(t);
+  assert.equal(r.trinn.rader, 2);
+  assert.equal(r.trinn.betalte, 3);
+  assert.equal(r.rader[1].linje, 6);   // linjenummeret i fila teller linjeskiftet inni feltet og den tomme linja
+  assert.deepEqual(r.advarsler, []);
+});
+
+test("norske tallformater i beløp og advarsel for tall som ikke kan leses", () => {
+  const r = rensOrdrer([HODE, "A1;K01;Ordre;Fullført;Ordinær;2;1 400", 'A2;K01;Ordre;Fullført;Ordinær;1;"1.050,50"', "A3;K01;Ordre;Fullført;Ordinær;1;abc", "A4;K01;Ordre;Fullført;Ordinær;1,5;350"].join("\n"));
+  assert.equal(r.trinn.belop, 1400 + 1050.5 + 0 + 350);
+  assert.equal(r.advarsler.length, 2);
+  assert.match(r.advarsler.join(" "), /beløpet «abc»/);
+  assert.match(r.advarsler.join(" "), /ikke et helt tall/);
+});
+
+test("konsertkode uten nummer gir advarsel", () => {
+  const r = rensOrdrer([HODE, "A1;Ekstra;Ordre;Fullført;Ordinær;2;700"].join("\n"));
+  assert.match(r.advarsler.join(" "), /konsertkoden «Ekstra»/);
+});
+
+test("refusjoner med positivt antall regnes som negative, med advarsel", () => {
+  const r = rensOrdrer([HODE, "A1;K01;Ordre;Fullført;Ordinær;3;1050", "R1;K01;Refusjon;Fullført;Ordinær;1;350"].join("\n"));
+  assert.equal(r.trinn.betalte, 2);
+  assert.equal(r.trinn.belop, 700);
+  assert.equal(r.trinn.refusjonBilletter, 1);
+  assert.match(r.advarsler[0], /positivt antall/);
+});
+
+test("billettveien går opp også når en refusjon er avbrutt eller duplisert", () => {
+  const r = rensOrdrer([HODE, "A1;K01;Ordre;Fullført;Ordinær;4;1400", "R1;K01;Refusjon;Avbrutt;Ordinær;-1;-350",
+    "R2;K01;Refusjon;Fullført;Ordinær;-1;-350", "R2;K01;Refusjon;Fullført;Ordinær;-1;-350"].join("\n"));
+  const t = r.trinn;
+  assert.equal(t.betalte, 3);
+  assert.equal(t.billetterIOrdrene - t.avbrutteBilletter - t.duplikatBilletter - t.refusjonBilletter - t.friBilletter, t.betalte);
+  assert.equal(t.refusjonBilletter, 1);
+});
+
+test("ingen refusjoner gir 0, ikke −0", () => {
+  const r = rensOrdrer([HODE, "A1;K01;Ordre;Fullført;Ordinær;2;700"].join("\n"));
+  assert.ok(Object.is(r.trinn.refusjonBilletter, 0));
+});
+
+test("avstemmingen tåler øre i oppgjøret", () => {
+  const per = rensOrdrer([HODE, "A1;K01;Ordre;Fullført;Ordinær;2;700.4"].join("\n")).perKonsert;
+  const opp = "Arrangement;Konsertdato;Konsertmåned;Betalt dato;Lokale i 2026;Lokalenavn;Total publikumskapasitet;Fribilletter;Registrert oppmøte;Gebyr (kr);Utbetalt (kr)\nK01;2026-01-16;1;2026-02-05;H01;Verkstedet;320;0;2;20;680,40\n";
+  assert.equal(avstemOppgjor(per, opp, 10).K01.stemmer, true);
+});

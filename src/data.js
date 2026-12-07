@@ -16,34 +16,45 @@ export function dekodCsv(bytes) {
   try { return new TextDecoder("windows-1252").decode(bytes); } catch { return utf8; }
 }
 
-/** Én CSV-linje til felt. Tåler felt i anførselstegn med skilletegn inni. */
-function splittLinje(linje, skille) {
-  const felt = []; let cur = "", q = false;
-  for (let i = 0; i < linje.length; i++) {
-    const c = linje[i];
-    if (q) { if (c === '"' && linje[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
-    else if (c === '"') q = true;
-    else if (c === skille) { felt.push(cur); cur = ""; }
-    else cur += c;
-  }
-  felt.push(cur);
-  return felt.map(f => f.trim());
-}
-
-/** CSV-tekst til { kolonner, rader }. Skilletegn ; eller , (det som står i overskriften). BOM og \r\n tåles. */
+/**
+ * CSV-tekst til { kolonner, rader }. Skilletegn ; eller , (det som står i overskriften). Tåler BOM, \r\n,
+ * felt i anførselstegn (også med skilletegn og linjeskift inni) og tomme rader som Excel lager (;;;;;).
+ */
 export function lesCsv(tekst) {
-  const linjer = String(tekst).replace(/^﻿/, "").split(/\r?\n/).filter(l => l.trim() !== "");
-  if (!linjer.length) return { kolonner: [], rader: [] };
-  const skille = linjer[0].split(";").length >= linjer[0].split(",").length ? ";" : ",";
-  const kolonner = splittLinje(linjer[0], skille);
-  const rader = linjer.slice(1).map((l, i) => {
-    const f = splittLinje(l, skille);
-    return { linje: i + 2, felt: Object.fromEntries(kolonner.map((k, j) => [k, f[j] ?? ""])) };
-  });
+  const s = String(tekst ?? "").replace(/^\uFEFF/, "");
+  const forste = s.split(/\r?\n/, 1)[0] ?? "";
+  const skille = forste.split(";").length >= forste.split(",").length ? ";" : ",";
+  const poster = [];   // [{ linje, felt }]
+  let felt = [], cur = "", q = false, linje = 1, start = 1;
+  const slutt = () => { felt.push(cur.trim()); if (felt.some(f => f !== "")) poster.push({ linje: start, felt }); felt = []; cur = ""; };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === '"' && s[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') q = false;
+      else { if (c === "\n") linje++; cur += c; }
+    } else if (c === '"') q = true;
+    else if (c === skille) { felt.push(cur.trim()); cur = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && s[i + 1] === "\n") i++;
+      slutt(); linje++; start = linje;
+    } else cur += c;
+  }
+  if (cur !== "" || felt.length) slutt();
+  if (!poster.length) return { kolonner: [], rader: [] };
+  const kolonner = poster[0].felt;
+  const rader = poster.slice(1).map(p => ({ linje: p.linje, felt: Object.fromEntries(kolonner.map((k, j) => [k, p.felt[j] ?? ""])) }));
   return { kolonner, rader };
 }
 
-const tallFra = v => { const n = Number(String(v ?? "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
+/** Tall fra en celle: «1 234», «1234,50» og «1.234,50» (norsk Excel) og «1234.50». Tomt eller ugyldig gir null. */
+export function tallFra(v) {
+  let s = String(v ?? "").replace(/[\s\u00A0\u202F]/g, "");
+  if (s === "") return null;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
 /** «K01» → 1. Koblingen mellom ordrene og programmet. */
 export function kodeTilNr(kode) { const m = String(kode ?? "").match(/(\d+)/); return m ? Number(m[1]) : null; }
 
@@ -63,15 +74,21 @@ export function rensOrdrer(tekst) {
   }
   if (!rader.length) return { feil: "Fila har ingen rader under overskriften." };
   const advarsler = [];
+  let positiveRefusjoner = 0;
   const sett = new Map();
   const ut = rader.map(r => {
     const f = r.felt;
-    const antall = tallFra(f["Antall"]), belop = tallFra(f["Beløp (kr)"]);
+    let antall = tallFra(f["Antall"]), belop = tallFra(f["Beløp (kr)"]);
     if (antall === null) advarsler.push(`Linje ${r.linje}: antallet «${f["Antall"]}» er ikke et tall og telles som 0.`);
+    else if (!Number.isInteger(antall)) advarsler.push(`Linje ${r.linje}: antallet ${f["Antall"]} er ikke et helt tall.`);
+    if (belop === null) advarsler.push(`Linje ${r.linje}: beløpet «${f["Beløp (kr)"]}» er ikke et tall og telles som 0.`);
+    if (!f["Konsertkode"] || kodeTilNr(f["Konsertkode"]) === null) advarsler.push(`Linje ${r.linje}: konsertkoden «${f["Konsertkode"]}» har ikke noe nummer og kan ikke kobles til programmet.`);
+    const refusjon = /^refusjon/i.test(f["Type"]);
+    // Refusjoner trekkes fra. Noen eksporter skriver dem med positivt antall: de regnes som negative
+    if (refusjon && ((antall ?? 0) > 0 || (belop ?? 0) > 0)) { positiveRefusjoner++; antall = -Math.abs(antall ?? 0); belop = -Math.abs(belop ?? 0); }
     const rad = { linje: r.linje, transaksjon: f["Transaksjon"], tidspunkt: f["Tidspunkt"] ?? "", konsert: f["Konsertkode"], type: f["Type"],
                   status: f["Status"], billettype: f["Billettype"], kanal: f["Kanal"] ?? "", gjelder: f["Gjelder ordre"] ?? "",
                   antall: antall ?? 0, belop: belop ?? 0 };
-    const refusjon = /^refusjon/i.test(rad.type);
     const fri = /^fribillett/i.test(rad.billettype);
     if (/^avbrutt/i.test(rad.status)) rad.slag = "avbrutt";
     else {
@@ -87,6 +104,7 @@ export function rensOrdrer(tekst) {
     rad.refusjon = refusjon; rad.fri = fri;
     return rad;
   });
+  if (positiveRefusjoner) advarsler.unshift(`${positiveRefusjoner} ${positiveRefusjoner === 1 ? "refusjon står" : "refusjoner står"} med positivt antall eller beløp. De er regnet som negative, altså trukket fra.`);
   const sum = (liste, felt = "antall") => liste.reduce((t, r) => t + r[felt], 0);
   const renset = ut.filter(r => r.slag !== "avbrutt" && r.slag !== "duplikat");
   const avbrutte = ut.filter(r => r.slag === "avbrutt"), duplikater = ut.filter(r => r.slag === "duplikat");
@@ -94,10 +112,12 @@ export function rensOrdrer(tekst) {
   const trinn = {
     rader: ut.length, ordrerader: ut.filter(r => !r.refusjon).length, refusjonsrader: ut.filter(r => r.refusjon).length,
     billetterIOrdrene: sum(ut.filter(r => !r.refusjon)),
-    avbrutte: avbrutte.length, avbrutteBilletter: sum(avbrutte.filter(r => !r.refusjon)) - sum(avbrutte.filter(r => r.refusjon)),
-    duplikater: duplikater.length, duplikatBilletter: sum(duplikater.filter(r => !r.refusjon)) - sum(duplikater.filter(r => r.refusjon)),
+    // Billettveien: billetter i ordrene − avbrutte − duplikater − refusjoner − fribilletter = betalte. Avbrutte og dupliserte
+    // refusjoner er aldri trukket fra, så bare ordrene telles når de tas bort (radene telles likevel)
+    avbrutte: avbrutte.length, avbrutteBilletter: sum(avbrutte.filter(r => !r.refusjon)),
+    duplikater: duplikater.length, duplikatBilletter: sum(duplikater.filter(r => !r.refusjon)),
     renset: renset.length,
-    refusjoner: renset.filter(r => r.refusjon).length, refusjonBilletter: -sum(renset.filter(r => r.refusjon)),
+    refusjoner: renset.filter(r => r.refusjon).length, refusjonBilletter: -sum(renset.filter(r => r.refusjon)) || 0,
     friRader: renset.filter(r => r.fri).length, friBilletter: sum(renset.filter(r => r.fri)),
     betalte: sum(betaltRader), belop: sum(betaltRader, "belop"),
   };
@@ -127,7 +147,7 @@ export function avstemOppgjor(perKonsert, oppgjorTekst, gebyrPerBillett) {
     const betalte = gebyrPerBillett ? gebyr / gebyrPerBillett : null;
     ut[kode] = { nr, betalte, belop: utbetalt + gebyr, fri,
                  avvikBilletter: o.betalte - betalte, avvikBelop: o.belop - (utbetalt + gebyr), avvikFri: o.fri - fri,
-                 stemmer: o.betalte === betalte && o.belop === utbetalt + gebyr && o.fri === fri };
+                 stemmer: Math.abs(o.betalte - betalte) < 1e-6 && Math.abs(o.belop - (utbetalt + gebyr)) < 0.5 && Math.abs(o.fri - fri) < 1e-6 };
   }
   return ut;
 }
