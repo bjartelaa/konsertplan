@@ -56,7 +56,8 @@ test("komma som skilletegn og felt i anførselstegn", () => {
 test("oppgjørsfila og en fil uten riktige kolonner gir en tydelig feil", () => {
   assert.match(rensOrdrer(OPPGJOR_2026_CSV).feil, /oppgjørsfila/);
   assert.match(rensOrdrer("a;b\n1;2\n").feil, /mangler kolonnene/);
-  assert.match(rensOrdrer("").feil, /mangler/);
+  assert.match(rensOrdrer("").feil, /tom/);
+  assert.match(lesOppgjor("\uFEFF\n", 10).feil, /tom/);
 });
 
 test("samme transaksjon med ulikt innhold beholdes med advarsel, like kopier tas bort", () => {

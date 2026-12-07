@@ -52,6 +52,7 @@ export function kodeTilNr(kode) { const m = String(kode ?? "").match(/(\d+)/); r
  * Ellers: rader (med slag: ordre, refusjon, fri, avbrutt, duplikat), trinnene i rensingen, summer per konsert og advarsler.
  */
 export function rensOrdrer(tekst) {
+  if (!String(tekst ?? "").replace(/^\uFEFF/, "").trim()) return { feil: "Fila er tom." };
   const { kolonner, rader } = lesCsv(tekst);
   const mangler = ORDRE_KOLONNER.filter(k => !kolonner.includes(k));
   if (mangler.length) {
@@ -149,6 +150,7 @@ export const OPPGJOR_KOLONNER = ["Arrangement", "Fribilletter", "Gebyr (kr)", "U
  * billettbeløp = utbetalt + gebyr. Returnerer { feil } hvis fila ikke er et oppgjør.
  */
 export function lesOppgjor(tekst, gebyrPerBillett) {
+  if (!String(tekst ?? "").replace(/^\uFEFF/, "").trim()) return { feil: "Fila er tom." };
   const { kolonner, rader } = lesCsv(tekst);
   const mangler = OPPGJOR_KOLONNER.filter(k => !kolonner.includes(k));
   if (mangler.length) {

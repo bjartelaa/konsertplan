@@ -931,6 +931,7 @@ function kodeTilNr(kode) { const m = String(kode ?? "").match(/(\d+)/); return m
  * Ellers: rader (med slag: ordre, refusjon, fri, avbrutt, duplikat), trinnene i rensingen, summer per konsert og advarsler.
  */
 function rensOrdrer(tekst) {
+  if (!String(tekst ?? "").replace(/^\uFEFF/, "").trim()) return { feil: "Fila er tom." };
   const { kolonner, rader } = lesCsv(tekst);
   const mangler = ORDRE_KOLONNER.filter(k => !kolonner.includes(k));
   if (mangler.length) {
@@ -1028,6 +1029,7 @@ const OPPGJOR_KOLONNER = ["Arrangement", "Fribilletter", "Gebyr (kr)", "Utbetalt
  * billettbeløp = utbetalt + gebyr. Returnerer { feil } hvis fila ikke er et oppgjør.
  */
 function lesOppgjor(tekst, gebyrPerBillett) {
+  if (!String(tekst ?? "").replace(/^\uFEFF/, "").trim()) return { feil: "Fila er tom." };
   const { kolonner, rader } = lesCsv(tekst);
   const mangler = OPPGJOR_KOLONNER.filter(k => !kolonner.includes(k));
   if (mangler.length) {
@@ -1867,7 +1869,7 @@ function init() {
   });
   document.getElementById("knapp-nullstill").addEventListener("click", () => {
     if (!confirm("Nullstille alt til Sceneskift våren 2027? Endringene dine forsvinner, med mindre du har lagret dem som fil.")) return;
-    slettLokalt(); state.data = standardSesong(); oppdater();
+    slettLokalt(); state.data = standardSesong(); nullstillData(); oppdater();
   });
   document.getElementById("knapp-forklar").addEventListener("click", () => {
     state.forklar = !state.forklar;
@@ -3757,6 +3759,8 @@ function innebygdData() {
 }
 const dataVis = { oppgjor: false, rader: false, oppgjorOpplastet: null, slag: "alle", konsert: "alle", opplastet: null, melding: null };
 const kodeFor = nr => `K${String(nr).padStart(2, "0")}`;
+/** «Nullstill til 2027»: tilbake til casens filer og ingen filtre. */
+function nullstillData() { Object.assign(dataVis, { oppgjor: false, rader: false, slag: "alle", konsert: "alle", opplastet: null, oppgjorOpplastet: null, melding: null }); }
 /** Konserter med et salg i 2026 som forventet salg kan settes tilbake til (nye konserter har ikke det). */
 const harSalg2026 = k => k.salg2026 != null;
 const SLAG_NAVN = { ordre: "Ordre", refusjon: "Refusjon", fri: "Fribillett", avbrutt: "Avbrutt, tas bort", duplikat: "Duplikat, tas bort" };
@@ -3871,7 +3875,7 @@ function renderData() {
   });
   const sum = a => a.reduce((x, y) => x + y, 0);
   const fot = h("tr", { class: "sum" }, h("td", {}, "Sum"), h("td", { class: "hoyre tall" }, tall(sum(d.program.map(k => perNr.get(k.nr)?.betalte ?? 0)))),
-    ...(visAvstemming ? [h("td", { class: "hoyre tall" }, tall(sum(Object.values(avstemt).map(a => a.betalte)))), h("td", {}, `${Object.values(avstemt).filter(a => a.stemmer).length} av ${Object.keys(avstemt).length}`)] : []),
+    ...(visAvstemming ? [h("td", { class: "hoyre tall" }, tall(sum(d.program.map(k => avstemtNr.get(k.nr)?.betalte ?? 0)))), h("td", {}, `${d.program.filter(k => avstemtNr.get(k.nr)?.stemmer).length} av ${d.program.filter(k => avstemtNr.has(k.nr)).length}`)] : []),
     h("td", { class: "hoyre tall" }, tall(sum(d.program.map(k => k.forventetSalg)))), h("td", { class: "hoyre tall" }, tall(sum(res2.perKonsert.map(k => k.n)))));
   sek.append(h("h3", { class: "data-h3" }, "2. Per konsert: fra ordrene til salget i planen"),
     fork("p", "data-ingress", visAvstemming
@@ -3879,7 +3883,7 @@ function renderData() {
       : "Den opplastede ordrefila avstemmes ikke mot casens oppgjør, fordi de gjelder ulike salg. Last opp oppgjøret som hører til, så vises avstemmingen. Gul kolonne: forventet salg i Program er ulikt det fila sier. «Bruk som forventet salg» setter det fra fila."),
     h("div", { class: "tabellramme" }, h("table", { class: "kontroll data-konserter" }, h("thead", {}, h("tr", {}, ...hode)), h("tbody", {}, ...rader, fot))));
   const knapper = h("div", { class: "verktoylinje" },
-    dataVis.opplastet ? h("button", { type: "button", class: "spor-knapp", onclick: () => brukSomForventet(dataVis.opplastet) }, "Bruk som forventet salg i Program") : null,
+    dataVis.opplastet && d.program.some(k => perNr.has(k.nr)) ? h("button", { type: "button", class: "spor-knapp", onclick: () => brukSomForventet(dataVis.opplastet) }, "Bruk som forventet salg i Program") : null,
     avvikProgram ? h("button", { type: "button", class: "stille", onclick: () => { for (const k of d.program) if (harSalg2026(k)) k.forventetSalg = k.salg2026; dataVis.melding = { type: "ok", tekst: "Forventet salg er satt tilbake til salget i 2026, som i casen." }; oppdater(); } }, "Sett forventet salg tilbake til casen") : null);
   if (knapper.children.length) sek.append(knapper);
   const mangler = d.program.filter(k => !perNr.has(k.nr));
@@ -3905,10 +3909,11 @@ function renderData() {
   if (dataVis.rader) {
     const koder = [...new Set(res.rader.map(r => r.konsert))].sort();
     const synlige = res.rader.filter(r => (dataVis.slag === "alle" || r.slag === dataVis.slag) && (dataVis.konsert === "alle" || r.konsert === dataVis.konsert));
-    const antallSlag = s => res.rader.filter(r => r.slag === s).length;
+    const iKonsert = res.rader.filter(r => dataVis.konsert === "alle" || r.konsert === dataVis.konsert);   // tallene på knappene følger konserten
+    const antallSlag = s => iKonsert.filter(r => r.slag === s).length;
     const filtre = h("div", { class: "data-filtre" },
       ...["alle", "ordre", "refusjon", "fri", "avbrutt", "duplikat"].map(s => h("button", { type: "button", class: `data-filter slag-${s}`, "aria-pressed": String(dataVis.slag === s), onclick: () => { dataVis.slag = s; render(); document.getElementById("data-rader")?.scrollIntoView(); } },
-        s === "alle" ? `Alle (${tall(res.rader.length)})` : `${SLAG_NAVN[s]} (${tall(antallSlag(s))})`)),
+        s === "alle" ? `Alle (${tall(iKonsert.length)})` : `${SLAG_NAVN[s]} (${tall(antallSlag(s))})`)),
       h("select", { "aria-label": "Konsert", onchange: e => { dataVis.konsert = e.target.value; render(); document.getElementById("data-rader")?.scrollIntoView(); } },
         h("option", { value: "alle", selected: dataVis.konsert === "alle" }, "Alle konserter"),
         ...koder.map(k => h("option", { value: k, selected: dataVis.konsert === k }, k))));
