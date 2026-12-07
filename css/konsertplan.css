@@ -1129,3 +1129,27 @@ table.kontroll tr.sum td { font-weight: 700; border-top: 2px solid var(--strek);
 .kontroll-merke.feil { background: color-mix(in srgb, var(--minus) 14%, transparent); color: var(--minus); }
 .kontroll-bunn { max-width: 520px; }
 .kontroll-grense { max-width: 80ch; margin-top: 14px; }
+
+/* Data (7.12.2026): rådataene bak forventet salg */
+.data-ingress { max-width: 80ch; color: var(--blekk-svak); margin-bottom: 14px; }
+.data-h3 { margin: 32px 0 10px; font-size: 19px; }
+.data-kilde { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; margin: 6px 0 4px; }
+.data-trapp { max-width: 640px; }
+.data-melding { max-width: 80ch; padding: 10px 14px; border-radius: var(--r-kort); margin: 12px 0; }
+.data-melding.ok { background: color-mix(in srgb, var(--pluss) 12%, transparent); color: var(--pluss); font-weight: 600; }
+.data-melding.feil { background: color-mix(in srgb, var(--minus) 12%, transparent); color: var(--minus); font-weight: 600; }
+.data-melding.varsel { background: color-mix(in srgb, #d9a400 16%, transparent); }
+.kontroll-merke.forklart { background: color-mix(in srgb, #d9a400 20%, transparent); color: #7a5c00; }
+.data-forklart .liten { max-width: 34ch; white-space: normal; margin-top: 4px; }
+td.data-ulik { background: color-mix(in srgb, #d9a400 18%, transparent); font-weight: 700; }
+.data-filtre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
+.data-filter { font-size: 13.5px; padding: 6px 12px; }
+.data-filter[aria-pressed="true"] { background: var(--blekk); color: var(--papir); border-color: var(--blekk); }
+.data-radramme { max-height: 70vh; overflow: auto; }
+.data-radramme thead th { position: sticky; top: 0; background: var(--papir); z-index: 1; }
+table.data-rader td, table.data-rader th { padding: 6px 10px; font-size: 13.5px; white-space: nowrap; }
+table.data-rader td.tall { font-variant-numeric: tabular-nums; }
+tr.slag-avbrutt td, tr.slag-duplikat td { text-decoration: line-through; color: var(--minus); background: color-mix(in srgb, var(--minus) 7%, transparent); }
+tr.slag-avbrutt td:last-child, tr.slag-duplikat td:last-child { text-decoration: none; font-weight: 600; }
+tr.slag-refusjon td { background: color-mix(in srgb, #d9a400 12%, transparent); }
+tr.slag-fri td { background: color-mix(in srgb, var(--blaa, #2f6fde) 9%, transparent); }
