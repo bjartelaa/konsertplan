@@ -1159,3 +1159,7 @@ table.data-oppgjor td, table.data-oppgjor th { padding: 6px 5px; font-size: 12.5
 .data-kilde { flex-direction: column; align-items: stretch; gap: 10px; }
 .data-fil { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--papir); border: 1px solid var(--strek-svak); border-radius: var(--r-kort); }
 .data-fil .verktoylinje { margin: 0; }
+
+/* Scenariovelgeren øverst i Forutsetninger (7.12.2026) */
+.kontrollrad.scenario-rad { margin: 0 0 22px; }
+.scenario-rad + .scenario-notat { margin: -12px 0 18px; }

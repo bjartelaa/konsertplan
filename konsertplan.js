@@ -2212,10 +2212,7 @@ function renderRaadetFane(main, res) {
 
   /* 1 Scenario og spørsmål øverst, så velgeren står stille når rådet under endrer lengde. Rådet regnes på nytt med en gang */
   main.append(h("section", { class: "kontrollrad", "aria-label": "Scenario" },
-    h("div", { class: "chips", role: "group", "aria-label": "Velg scenario" },
-      ...s.scenarioer.map(x2 => h("button", { type: "button", class: `chip${x2.oppside ? " oppside" : ""}`, "aria-pressed": String(x2 === sc), title: x2.begrunnelse,
-        onclick: () => { velgScenario(s, x2); oppdater(); } }, x2.navn)),
-      sc ? null : h("span", { class: "chip egne" }, "Egne verdier")),
+    scenarioChips(s),
     h("div", { class: "kontroll-hoyre" },
       h("button", { type: "button", class: "stille", onclick: () => gaaTil("resultater", "finjuster") }, "Finjuster i Resultater"),
       h("button", { type: "button", class: "primaer", onclick: () => aapneChat() }, "Spør om rådet"))));
@@ -3722,8 +3719,23 @@ function renderSpor() {
     steg(6, "Resultatet for hver sal", resTabell),
     steg(7, "Rådet", ...raadInnhold));
 }
+/** Scenariovelgeren på én linje (Anbefaling og Forutsetninger): ett trykk setter salg og pakkepris. */
+function scenarioChips(s) {
+  const sc = aktivtScenario(s);
+  return h("div", { class: "chips", role: "group", "aria-label": "Velg scenario" },
+    ...s.scenarioer.map(x => h("button", { type: "button", class: `chip${x.oppside ? " oppside" : ""}`, "aria-pressed": String(x === sc), title: x.begrunnelse,
+      onclick: () => { velgScenario(s, x); oppdater(); } }, x.navn)),
+    sc ? null : h("span", { class: "chip egne" }, "Egne verdier"));
+}
+
 function renderForutsetninger(main) {
   const s = state.data.sesong;
+  // Scenario øverst (7.12.2026, ønske fra gruppa): setter de to radene Etterspørsel og Pakkepris under
+  const sc = aktivtScenario(s);
+  main.append(h("section", { class: "kontrollrad scenario-rad", "aria-label": "Scenario" },
+    scenarioChips(s),
+    h("div", { class: "kontroll-hoyre liten svak tall" }, sc ? `${sc.navn}: ${pst(sc.etterspoerselsfaktor)} salg, ${kr(sc.pakke)} per konsert` : `${pst(s.etterspoerselsfaktor ?? 1)} salg, ${kr(s.pakke)} per konsert`)),
+    fork("p", "notat scenario-notat", "Scenarioet setter to av forutsetningene under: etterspørselen i forhold til 2026 og pakkeprisen per konsert. Endrer du en av dem selv, står det «Egne verdier»."));
   const boks = h("div", { class: "forutsetninger" },
     h("div", { class: "rad hode" }, h("span", {}, "Forutsetning"), h("span", { class: "hoyre" }, "Verdi"), h("span", {}, "Enhet"), fork("span", "", "Kilde"), h("span")));
   const radFor = ([felt, navn, enhet, kilde, o]) => {
