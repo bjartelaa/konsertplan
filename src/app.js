@@ -1,5 +1,5 @@
 // Konsertplan: tilstand og rendering. Alt regnes på nytt ved hver endring.
-import { beregnAlle, beregnAltI, beregnScenarioer, handlinger, aktivtScenario, velgScenario, grenser, beslutningsregler, kapasitet, kopi, raadet, utvidelserIBruk, pakkeFor, barTilSceneskift, lokaleeffektGrense, sporEndring, sesongOppstilling, LAVERE_SALG, varmekart, VARMEKART_SALG, VARMEKART_PAKKE_ENDRING, pakkerRundt } from "./motor.js";
+import { beregnAlle, beregnAltI, beregnScenarioer, handlinger, aktivtScenario, velgScenario, grenser, beslutningsregler, kapasitet, kopi, raadet, utvidelserIBruk, pakkeFor, barTilSceneskift, lokaleeffektGrense, sporEndring, sesongOppstilling, kontrollMotArbeidsboka, kontrollNaa, bunnOppdelt, LAVERE_SALG, varmekart, VARMEKART_SALG, VARMEKART_PAKKE_ENDRING, pakkerRundt } from "./motor.js";
 import { forslagForKonsert, besteBlanding } from "./forslag.js";
 import { SESONG_2027, SALER_2027, SCENARIOER_2027, SJANGRE, LOKALER_2026, standardSesong } from "./standard-2027.js";
 import { lesLokalt, lagreLokalt, slettLokalt, lastNedFil, lesFil } from "./lagring.js";
@@ -209,7 +209,7 @@ function render() {
   renderStripe(res);
   const main = document.getElementById("innhold");
   main.replaceChildren();
-  ({ raadet: renderRaadetFane, program: renderProgram, resultater: renderResultater, saler: renderSaler, forutsetninger: renderForutsetninger })[state.fane](main, res);
+  ({ raadet: renderRaadetFane, program: renderProgram, resultater: renderResultater, saler: renderSaler, forutsetninger: renderForutsetninger, kontroll: renderKontroll })[state.fane](main, res);
   renderSidemeny();
   oppdaterKompaktStripe();
   renderChat();
@@ -278,7 +278,7 @@ function oppdaterKompaktStripe() {
 /* ---------- Sidemeny: hoppeknapper til venstre ---------- */
 // Menyen bygges fra elementer i fanen med data-meny (teksten) og id. data-niva="2" gir et innrykket punkt.
 // Elementene tegnes på nytt når gliderne flyttes, så menyen slår opp på id hver gang.
-const FANER_MED_MENY = new Set(["resultater", "raadet", "forutsetninger"]);
+const FANER_MED_MENY = new Set(["resultater", "raadet", "forutsetninger", "kontroll"]);
 const myk = () => (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 function renderSidemeny() {
   const nav = document.getElementById("sidemeny");
@@ -1282,6 +1282,81 @@ function salKort(s, res) {
       h("div", { class: "handlinger" },
         erEndret ? h("button", { type: "button", class: "stille", onclick: () => { Object.assign(s, kopi(standard)); reparer(); oppdater(); } }, "Tilbake til casen") : null,
         h("button", { type: "button", class: "stille farlig", onclick: () => { if (d.saler.length <= 1) return alert("Minst én sal må være igjen."); if (confirm(`Fjerne ${s.navn}?${brukt ? ` ${brukt} konserter flyttes til en annen sal.` : ""}`)) { d.saler.splice(d.saler.indexOf(s), 1); reparer(); oppdater(); } } }, "Fjern salen"))));
+}
+
+/* ---------- Kontroll (7.12.2026) ----------
+ * Speiler arket Kontroller i arbeidsboka. Del 1 regner casen på nytt og sammenligner med arbeidsbokas tall.
+ * Del 2 regner samme tall på to måter med verdiene nå. Del 3 er rimeligheten: bunnen delt opp i postene.
+ */
+function renderKontroll(main) {
+  const d = state.data;
+  const mot = kontrollMotArbeidsboka(standardSesong());
+  const naa = kontrollNaa(d.sesong, d.saler, d.program);
+  const antall = mot.length + naa.rader.length, ok = mot.filter(k => k.ok).length + naa.rader.filter(k => k.ok).length;
+  const merke = okk => h("span", { class: `kontroll-merke ${okk ? "ok" : "feil"}` }, okk ? "OK" : "Avvik");
+  const salIder = ["A", "B", "C"];
+  const navnPaa = id => d.saler.find(s => s.id === id)?.navn ?? standardSesong().saler.find(s => s.id === id)?.navn ?? id;
+
+  main.append(h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-topp", "data-meny": "Oversikt" }, "Kontroll"),
+    h("p", { class: "ingress kontroll-ingress" }, "Konsertplan regner selv og leser ikke arbeidsboka. Derfor må den vise at den regner likt. Kontrollene er de samme som i arket Kontroller i arbeidsboka, og de regnes på nytt hver gang siden tegnes."),
+    h("div", { class: `kontroll-sum ${ok === antall ? "ok" : "feil"}` }, `${ok} av ${antall} kontroller er OK`)));
+
+  main.append(h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-arbeidsboka", "data-meny": "Mot arbeidsboka" }, "1. Samme tall som arbeidsboka"),
+    h("p", { class: "ingress kontroll-ingress" }, "Motoren regner casen slik oppgaven beskriver den, uansett hva gliderne står på nå, og sammenligner med tallene i arket Kontroller. Grensetestene er ytterpunktene: ingen solgte billetter, og fullt hus på alle konsertene."),
+    h("div", { class: "tabellramme" }, h("table", { class: "kontroll" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Kontroll"), ...salIder.map(id => h("th", { class: "hoyre" }, `${id}: ${navnPaa(id)}`)), h("th", {}, "Arket Kontroller"), h("th", {}, ""))),
+      h("tbody", {}, ...mot.map(k => h("tr", {},
+        h("td", { class: "kontroll-navn" }, k.navn),
+        ...salIder.map(id => { const p = k.per[id]; return h("td", { class: "hoyre tall" }, kr(p.konsertplan),
+          p.ok ? null : h("div", { class: "minus liten" }, `arbeidsboka ${kr(p.arbeidsboka)}`)); }),
+        h("td", { class: "svak" }, `rad ${k.rader}`),
+        h("td", {}, merke(k.ok))))))),
+    h("p", { class: "notat" }, "Arbeidsbokas tall ble også regnet uavhengig i Python. Alle tre gir samme svar på kronen (Excel og Python skiller seg med under 1 kr på nåverdien).")));
+
+  const kol = naa.planer;
+  main.append(h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-naa", "data-meny": "Henger sammen nå" }, "2. Tallene henger sammen, med verdiene nå"),
+    h("p", { class: "ingress kontroll-ingress" }, "Samme tall regnet på to måter skal bli like. Disse følger gliderne og forutsetningene, så de gjelder også for egne verdier. Tallet til venstre er den andre måten, tallet til høyre er det Konsertplan viser."),
+    h("div", { class: "tabellramme" }, h("table", { class: "kontroll" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Kontroll"), ...kol.map(p => h("th", { class: "hoyre" }, p.id === "egen" ? p.navn : `${p.id}: ${p.navn}`)), h("th", {}, "Arket Kontroller"), h("th", {}, ""))),
+      h("tbody", {}, ...naa.rader.map(k => h("tr", {},
+        h("td", { class: "kontroll-navn" }, k.navn),
+        ...kol.map(p => { const x = k.per[p.id]; return h("td", { class: `hoyre tall${x.ok ? "" : " minus"}` }, `${tall(x.a)} = ${tall(x.b)}`); }),
+        h("td", { class: "svak" }, `rad ${k.rader}`),
+        h("td", {}, merke(k.ok)))))))));
+
+  const ref = d.saler.some(s => s.id === state.referanse) ? state.referanse : "C";
+  const res = beregnAlle(d.sesong, d.saler, d.program);
+  const r = res.altI[ref] ?? res.altI[d.saler[0]?.id];
+  const b = r ? bunnOppdelt(r) : null;
+  const mnd = t => (d.sesong.maanedsnavn?.[t] ?? `måned ${t}`).toLowerCase();
+  const rundt = v => kr(Math.round(v / 100) * 100);
+  const rim = h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-rimelighet", "data-meny": "Rimelighet" }, "3. Rimelighet: stemmer størrelsen?"));
+  if (b && b.behov > 0) {
+    const inn = b.oppgjor - b.leie;
+    const navn = `${ref}: ${navnPaa(ref)}`;
+    rim.append(
+      h("p", { class: "ingress kontroll-ingress" }, `Finansieringsbehovet for ${navn} er ${kr(b.behov)}. Det er saldoen ved slutten av ${mnd(b.t)}, der den er lavest. Delt opp i postene betalt og kommet inn til da, kan tallet sjekkes i hodet mot casen:`),
+      h("div", { class: "tabellramme kontroll-bunn" }, h("table", { class: "kontroll" }, h("tbody", {},
+        h("tr", {}, h("td", {}, "Pakker betalt"), h("td", { class: "hoyre tall" }, rundt(b.pakke))),
+        h("tr", {}, h("td", {}, "minus billettoppgjør inn, etter leie"), h("td", { class: "hoyre tall" }, "− " + rundt(inn))),
+        h("tr", {}, h("td", {}, "pluss publikumsutgifter"), h("td", { class: "hoyre tall" }, "+ " + rundt(b.utgift))),
+        Math.abs(b.annet) >= 1 ? h("tr", {}, h("td", {}, "pluss uforutsett og ekstra markedsføring"), h("td", { class: "hoyre tall" }, "+ " + rundt(b.annet))) : null,
+        h("tr", { class: "sum" }, h("td", {}, "Omtrent"), h("td", { class: "hoyre tall" }, rundt(b.pakke - inn + b.utgift + b.annet))),
+        h("tr", {}, h("td", { class: "svak" }, "Konsertplan"), h("td", { class: "hoyre tall svak" }, kr(b.behov)))))),
+      h("p", { class: "notat" }, "Dette er ikke en uavhengig regning, men tallet delt opp i biter som er lette å kjenne igjen. I casen for C: pakkene for januar, februar og halve mars er 5 × 60 000 kr, og bare januaroppgjøret har kommet inn."));
+  } else {
+    rim.append(h("p", { class: "ingress kontroll-ingress" }, "Saldoen går aldri under null med verdiene nå, så det er ingen bunn å dele opp."));
+  }
+  main.append(rim);
+
+  main.append(h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-mer", "data-meny": "Skjulte antakelser" }, "Det kontrollene ikke sjekker"),
+    h("p", { class: "ingress kontroll-ingress" }, `Kontrollene bekrefter regningen, ikke antakelsene. Tallene tar for gitt at salget blir som i 2026, at billettoppgjøret kommer ${(d.sesong.oppgjorEtter ?? 1) === 1 ? "måneden etter" : `${d.sesong.oppgjorEtter} måneder etter`}, at saldoen ved månedsslutt er det som trengs, og at det ikke er andre kostnader enn i casen. Antakelsene står i Forutsetninger og kan endres der.`),
+    h("p", { class: "notat" }, "I tillegg kjøres automatiske tester i koden før hver ny versjon av Konsertplan publiseres. De krever samme tall som arbeidsboka på kronen, også i alle fem scenarioene og hele varmekartet.")));
 }
 
 function stripp(s) { const { bilde, kilde, beskrivelse, ...rest } = s; return rest; }

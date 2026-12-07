@@ -530,6 +530,89 @@ function sporEndring(sesong, saler, program, felt, fraVerdi) {
            saler: ut, valgFoer: notatValg(foer, hd)?.id ?? null, valgEtter: notatValg(sesong, hd)?.id ?? null };
 }
 
+/* ---------- Kontroller (fanen Kontroll, 7.12.2026) ----------
+ * Speiler arket Kontroller i arbeidsboka. To slags kontroller:
+ *   1. Mot arbeidsboka: motoren regner casen (standardSesong, sendt inn som casen) og sammenlignes med de faste tallene
+ *      i arket Kontroller. Casen hentes på nytt hver gang, så kontrollen gjelder uansett hva gliderne står på.
+ *   2. Henger sammen nå: tallene slik de står nå, for hver sal (og egen plan når den blander). Samme tall regnet på to måter.
+ * Alle sammenligninger har en toleranse på 1 kr, som i arket (Excel og Python runder litt ulikt).
+ */
+const ARBEIDSBOKA_KONTROLL = [
+  { id: "nv", navn: "Nåverdi, basis", rader: "26, 28, 30", verdi: { A: 51324.457917, B: 201393.683653, C: 173786.742693 },
+    hent: k => k.basis.nv },
+  { id: "behov", navn: "Finansieringsbehov, basis", rader: "27, 29, 31", verdi: { A: 231900, B: 316100, C: 216696 },
+    hent: k => k.basis.behov },
+  { id: "ingenSalg", navn: "Grensetest: ingen salg, netto", rader: "13 til 15", verdi: { A: -828000, B: -895000, C: -810000 },
+    hent: k => k.ingenSalg.netto },
+  { id: "utsolgt", navn: "Grensetest: utsolgt hver kveld, netto", rader: "16 til 18", verdi: { A: 162000, B: 887000, C: 731520 },
+    hent: k => k.utsolgt.netto },
+];
+const KONTROLL_TOLERANSE = 1;
+const innenfor = (a, b) => Math.abs(a - b) <= KONTROLL_TOLERANSE;
+
+/** Kontrollene mot arbeidsboka. casen = { sesong, saler, program } for casen, uendret. */
+function kontrollMotArbeidsboka(casen) {
+  const regn = endring => beregnAlle({ ...casen.sesong, ...endring }, casen.saler, casen.program).altI;
+  const basis = regn({}), ingenSalg = regn({ etterspoerselsfaktor: 0 }), utsolgt = regn({ etterspoerselsfaktor: FULLT_HUS });
+  return ARBEIDSBOKA_KONTROLL.map(k => {
+    const per = {};
+    for (const id of Object.keys(k.verdi)) {
+      const faktisk = k.hent({ basis: basis[id], ingenSalg: ingenSalg[id], utsolgt: utsolgt[id] });
+      per[id] = { arbeidsboka: k.verdi[id], konsertplan: faktisk, ok: innenfor(faktisk, k.verdi[id]) };
+    }
+    return { id: k.id, navn: k.navn, rader: k.rader, per, ok: Object.values(per).every(p => p.ok) };
+  });
+}
+
+/** Nåverdien regnet på nytt med månedsrente, slik NPV i Excel gjør det (arket Kontroller rad 10 til 12). */
+function naaverdiMedMaanedsrente(sesong, cf) {
+  const r = sesong.rente ?? 0;
+  const rm = sesong.konvensjon === "maaned" ? r / 12 : (1 + r) ** (1 / 12) - 1;
+  return cf[0] + cf.slice(1).reduce((sum, c, i) => sum + c / (1 + rm) ** (i + 1), 0);
+}
+
+/**
+ * Kontrollene på tallene nå. For hver plan (alt i hver sal, og egen plan når den blander) regnes samme tall på to måter:
+ *   netto       summert konsert for konsert (bidrag minus fast leie) mot summert måned for måned (rad 7 til 9)
+ *   nåverdi     med månedsrente som NPV i Excel mot motorens diskontering (rad 10 til 12)
+ *   pakke       pakken 1 000 kr dyrere skal gi netto 1 000 kr lavere per konsert (rad 19 til 21)
+ *   saldo       saldoen ved siste månedsslutt mot samlet netto (rad 25)
+ */
+function kontrollNaa(sesong, saler, program) {
+  const res = beregnAlle(sesong, saler, program);
+  const dyrere = beregnAlle({ ...sesong, pakke: (sesong.pakke ?? 0) + 1000 }, saler, program);
+  const planer = saler.map(s => ({ id: s.id, navn: s.navn, r: res.altI[s.id], d: dyrere.altI[s.id] }));
+  if (res.blandet) planer.push({ id: "egen", navn: "Egen plan", r: res.egen, d: dyrere.egen });
+  const sum = a => a.reduce((t, x) => t + x, 0);
+  const rader = [
+    { id: "netto", navn: "Netto: konsert for konsert mot måned for måned", rader: "7 til 9",
+      to: p => [sum(p.r.perKonsert.map(k => k.bidrag)) - p.r.fastLeie, p.r.netto] },
+    { id: "nv", navn: "Nåverdi: NPV med månedsrente mot motoren", rader: "10 til 12",
+      to: p => [naaverdiMedMaanedsrente(sesong, p.r.cf), p.r.nv] },
+    { id: "pakke", navn: "Pakken 1 000 kr dyrere: netto faller 1 000 kr per konsert", rader: "19 til 21",
+      to: p => [-1000 * program.length, p.d.netto - p.r.netto] },
+    { id: "saldo", navn: "Saldo ved siste månedsslutt mot samlet netto", rader: "25",
+      to: p => [p.r.saldo[p.r.saldo.length - 1], p.r.netto] },
+  ];
+  return { planer: planer.map(p => ({ id: p.id, navn: p.navn })),
+           rader: rader.map(k => {
+             const per = {};
+             for (const p of planer) { const [a, b] = k.to(p); per[p.id] = { a, b, ok: innenfor(a, b) }; }
+             return { id: k.id, navn: k.navn, rader: k.rader, per, ok: Object.values(per).every(x => x.ok) };
+           }) };
+}
+
+/**
+ * Rimelighet: finansieringsbehovet delt opp i postene som er betalt og kommet inn til saldoen er på bunnen.
+ * Ikke en uavhengig regning, men tall som kan sjekkes i hodet mot casen (for C: fem pakker, januaroppgjøret).
+ */
+function bunnOppdelt(r) {
+  const t = r.saldo.indexOf(Math.min(...r.saldo));
+  const til = linje => r.linjer[linje].slice(0, t + 1).reduce((a, b) => a + b, 0);
+  return { t, pakke: -til("pakke"), oppgjor: til("billetter") + til("bar"), leie: -til("leie"), utgift: -til("utgift"),
+           annet: -(til("uforutsett") + til("markedsforing")), behov: r.behov, saldo: r.saldo[t] };
+}
+
 
 // ---- src/forslag.js ----
 // Sjangerregel: sjanger gir forslag til oppsett (sitte eller stå), forventet salg gir forslag
@@ -1706,7 +1789,7 @@ function render() {
   renderStripe(res);
   const main = document.getElementById("innhold");
   main.replaceChildren();
-  ({ raadet: renderRaadetFane, program: renderProgram, resultater: renderResultater, saler: renderSaler, forutsetninger: renderForutsetninger })[state.fane](main, res);
+  ({ raadet: renderRaadetFane, program: renderProgram, resultater: renderResultater, saler: renderSaler, forutsetninger: renderForutsetninger, kontroll: renderKontroll })[state.fane](main, res);
   renderSidemeny();
   oppdaterKompaktStripe();
   renderChat();
@@ -1775,7 +1858,7 @@ function oppdaterKompaktStripe() {
 /* ---------- Sidemeny: hoppeknapper til venstre ---------- */
 // Menyen bygges fra elementer i fanen med data-meny (teksten) og id. data-niva="2" gir et innrykket punkt.
 // Elementene tegnes på nytt når gliderne flyttes, så menyen slår opp på id hver gang.
-const FANER_MED_MENY = new Set(["resultater", "raadet", "forutsetninger"]);
+const FANER_MED_MENY = new Set(["resultater", "raadet", "forutsetninger", "kontroll"]);
 const myk = () => (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 function renderSidemeny() {
   const nav = document.getElementById("sidemeny");
@@ -2779,6 +2862,81 @@ function salKort(s, res) {
       h("div", { class: "handlinger" },
         erEndret ? h("button", { type: "button", class: "stille", onclick: () => { Object.assign(s, kopi(standard)); reparer(); oppdater(); } }, "Tilbake til casen") : null,
         h("button", { type: "button", class: "stille farlig", onclick: () => { if (d.saler.length <= 1) return alert("Minst én sal må være igjen."); if (confirm(`Fjerne ${s.navn}?${brukt ? ` ${brukt} konserter flyttes til en annen sal.` : ""}`)) { d.saler.splice(d.saler.indexOf(s), 1); reparer(); oppdater(); } } }, "Fjern salen"))));
+}
+
+/* ---------- Kontroll (7.12.2026) ----------
+ * Speiler arket Kontroller i arbeidsboka. Del 1 regner casen på nytt og sammenligner med arbeidsbokas tall.
+ * Del 2 regner samme tall på to måter med verdiene nå. Del 3 er rimeligheten: bunnen delt opp i postene.
+ */
+function renderKontroll(main) {
+  const d = state.data;
+  const mot = kontrollMotArbeidsboka(standardSesong());
+  const naa = kontrollNaa(d.sesong, d.saler, d.program);
+  const antall = mot.length + naa.rader.length, ok = mot.filter(k => k.ok).length + naa.rader.filter(k => k.ok).length;
+  const merke = okk => h("span", { class: `kontroll-merke ${okk ? "ok" : "feil"}` }, okk ? "OK" : "Avvik");
+  const salIder = ["A", "B", "C"];
+  const navnPaa = id => d.saler.find(s => s.id === id)?.navn ?? standardSesong().saler.find(s => s.id === id)?.navn ?? id;
+
+  main.append(h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-topp", "data-meny": "Oversikt" }, "Kontroll"),
+    h("p", { class: "ingress kontroll-ingress" }, "Konsertplan regner selv og leser ikke arbeidsboka. Derfor må den vise at den regner likt. Kontrollene er de samme som i arket Kontroller i arbeidsboka, og de regnes på nytt hver gang siden tegnes."),
+    h("div", { class: `kontroll-sum ${ok === antall ? "ok" : "feil"}` }, `${ok} av ${antall} kontroller er OK`)));
+
+  main.append(h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-arbeidsboka", "data-meny": "Mot arbeidsboka" }, "1. Samme tall som arbeidsboka"),
+    h("p", { class: "ingress kontroll-ingress" }, "Motoren regner casen slik oppgaven beskriver den, uansett hva gliderne står på nå, og sammenligner med tallene i arket Kontroller. Grensetestene er ytterpunktene: ingen solgte billetter, og fullt hus på alle konsertene."),
+    h("div", { class: "tabellramme" }, h("table", { class: "kontroll" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Kontroll"), ...salIder.map(id => h("th", { class: "hoyre" }, `${id}: ${navnPaa(id)}`)), h("th", {}, "Arket Kontroller"), h("th", {}, ""))),
+      h("tbody", {}, ...mot.map(k => h("tr", {},
+        h("td", { class: "kontroll-navn" }, k.navn),
+        ...salIder.map(id => { const p = k.per[id]; return h("td", { class: "hoyre tall" }, kr(p.konsertplan),
+          p.ok ? null : h("div", { class: "minus liten" }, `arbeidsboka ${kr(p.arbeidsboka)}`)); }),
+        h("td", { class: "svak" }, `rad ${k.rader}`),
+        h("td", {}, merke(k.ok))))))),
+    h("p", { class: "notat" }, "Arbeidsbokas tall ble også regnet uavhengig i Python. Alle tre gir samme svar på kronen (Excel og Python skiller seg med under 1 kr på nåverdien).")));
+
+  const kol = naa.planer;
+  main.append(h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-naa", "data-meny": "Henger sammen nå" }, "2. Tallene henger sammen, med verdiene nå"),
+    h("p", { class: "ingress kontroll-ingress" }, "Samme tall regnet på to måter skal bli like. Disse følger gliderne og forutsetningene, så de gjelder også for egne verdier. Tallet til venstre er den andre måten, tallet til høyre er det Konsertplan viser."),
+    h("div", { class: "tabellramme" }, h("table", { class: "kontroll" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Kontroll"), ...kol.map(p => h("th", { class: "hoyre" }, p.id === "egen" ? p.navn : `${p.id}: ${p.navn}`)), h("th", {}, "Arket Kontroller"), h("th", {}, ""))),
+      h("tbody", {}, ...naa.rader.map(k => h("tr", {},
+        h("td", { class: "kontroll-navn" }, k.navn),
+        ...kol.map(p => { const x = k.per[p.id]; return h("td", { class: `hoyre tall${x.ok ? "" : " minus"}` }, `${tall(x.a)} = ${tall(x.b)}`); }),
+        h("td", { class: "svak" }, `rad ${k.rader}`),
+        h("td", {}, merke(k.ok)))))))));
+
+  const ref = d.saler.some(s => s.id === state.referanse) ? state.referanse : "C";
+  const res = beregnAlle(d.sesong, d.saler, d.program);
+  const r = res.altI[ref] ?? res.altI[d.saler[0]?.id];
+  const b = r ? bunnOppdelt(r) : null;
+  const mnd = t => (d.sesong.maanedsnavn?.[t] ?? `måned ${t}`).toLowerCase();
+  const rundt = v => kr(Math.round(v / 100) * 100);
+  const rim = h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-rimelighet", "data-meny": "Rimelighet" }, "3. Rimelighet: stemmer størrelsen?"));
+  if (b && b.behov > 0) {
+    const inn = b.oppgjor - b.leie;
+    const navn = `${ref}: ${navnPaa(ref)}`;
+    rim.append(
+      h("p", { class: "ingress kontroll-ingress" }, `Finansieringsbehovet for ${navn} er ${kr(b.behov)}. Det er saldoen ved slutten av ${mnd(b.t)}, der den er lavest. Delt opp i postene betalt og kommet inn til da, kan tallet sjekkes i hodet mot casen:`),
+      h("div", { class: "tabellramme kontroll-bunn" }, h("table", { class: "kontroll" }, h("tbody", {},
+        h("tr", {}, h("td", {}, "Pakker betalt"), h("td", { class: "hoyre tall" }, rundt(b.pakke))),
+        h("tr", {}, h("td", {}, "minus billettoppgjør inn, etter leie"), h("td", { class: "hoyre tall" }, "− " + rundt(inn))),
+        h("tr", {}, h("td", {}, "pluss publikumsutgifter"), h("td", { class: "hoyre tall" }, "+ " + rundt(b.utgift))),
+        Math.abs(b.annet) >= 1 ? h("tr", {}, h("td", {}, "pluss uforutsett og ekstra markedsføring"), h("td", { class: "hoyre tall" }, "+ " + rundt(b.annet))) : null,
+        h("tr", { class: "sum" }, h("td", {}, "Omtrent"), h("td", { class: "hoyre tall" }, rundt(b.pakke - inn + b.utgift + b.annet))),
+        h("tr", {}, h("td", { class: "svak" }, "Konsertplan"), h("td", { class: "hoyre tall svak" }, kr(b.behov)))))),
+      h("p", { class: "notat" }, "Dette er ikke en uavhengig regning, men tallet delt opp i biter som er lette å kjenne igjen. I casen for C: pakkene for januar, februar og halve mars er 5 × 60 000 kr, og bare januaroppgjøret har kommet inn."));
+  } else {
+    rim.append(h("p", { class: "ingress kontroll-ingress" }, "Saldoen går aldri under null med verdiene nå, så det er ingen bunn å dele opp."));
+  }
+  main.append(rim);
+
+  main.append(h("section", { class: "seksjon" },
+    h("h2", { id: "kontroll-mer", "data-meny": "Skjulte antakelser" }, "Det kontrollene ikke sjekker"),
+    h("p", { class: "ingress kontroll-ingress" }, `Kontrollene bekrefter regningen, ikke antakelsene. Tallene tar for gitt at salget blir som i 2026, at billettoppgjøret kommer ${(d.sesong.oppgjorEtter ?? 1) === 1 ? "måneden etter" : `${d.sesong.oppgjorEtter} måneder etter`}, at saldoen ved månedsslutt er det som trengs, og at det ikke er andre kostnader enn i casen. Antakelsene står i Forutsetninger og kan endres der.`),
+    h("p", { class: "notat" }, "I tillegg kjøres automatiske tester i koden før hver ny versjon av Konsertplan publiseres. De krever samme tall som arbeidsboka på kronen, også i alle fem scenarioene og hele varmekartet.")));
 }
 
 function stripp(s) { const { bilde, kilde, beskrivelse, ...rest } = s; return rest; }

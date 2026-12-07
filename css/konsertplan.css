@@ -1114,3 +1114,17 @@ body.spor-aapen { overflow: hidden; }
 .vk-pakkeakse span { gap: 6px; }
 .vk-pakkeakse small { font-size: 11px; color: var(--blekk-svak); font-weight: 400; min-width: 34px; text-align: left; }
 .vk-ramme { grid-template-columns: 22px 104px minmax(560px, 1fr); }
+
+/* Kontroll (7.12.2026): samme kontroller som arket Kontroller i arbeidsboka */
+.kontroll-ingress { max-width: 80ch; }
+.kontroll-sum { display: inline-block; margin-top: 4px; padding: 10px 16px; border-radius: var(--r-kort); font-weight: 600; font-size: 18px; }
+.kontroll-sum.ok { background: color-mix(in srgb, var(--pluss) 12%, transparent); color: var(--pluss); }
+.kontroll-sum.feil { background: color-mix(in srgb, var(--minus) 12%, transparent); color: var(--minus); }
+table.kontroll td.tall { font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.kontroll td.kontroll-navn { font-weight: 600; }
+table.kontroll .liten { font-size: 12.5px; font-weight: 400; }
+table.kontroll tr.sum td { font-weight: 700; border-top: 2px solid var(--strek); }
+.kontroll-merke { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.kontroll-merke.ok { background: color-mix(in srgb, var(--pluss) 14%, transparent); color: var(--pluss); }
+.kontroll-merke.feil { background: color-mix(in srgb, var(--minus) 14%, transparent); color: var(--minus); }
+.kontroll-bunn { max-width: 520px; }

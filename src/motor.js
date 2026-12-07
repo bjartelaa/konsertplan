@@ -524,3 +524,86 @@ export function sporEndring(sesong, saler, program, felt, fraVerdi) {
            lavFoer: lavAv(foer).etterspoerselsfaktor, lavEtter: lavAv(sesong).etterspoerselsfaktor,
            saler: ut, valgFoer: notatValg(foer, hd)?.id ?? null, valgEtter: notatValg(sesong, hd)?.id ?? null };
 }
+
+/* ---------- Kontroller (fanen Kontroll, 7.12.2026) ----------
+ * Speiler arket Kontroller i arbeidsboka. To slags kontroller:
+ *   1. Mot arbeidsboka: motoren regner casen (standardSesong, sendt inn som casen) og sammenlignes med de faste tallene
+ *      i arket Kontroller. Casen hentes på nytt hver gang, så kontrollen gjelder uansett hva gliderne står på.
+ *   2. Henger sammen nå: tallene slik de står nå, for hver sal (og egen plan når den blander). Samme tall regnet på to måter.
+ * Alle sammenligninger har en toleranse på 1 kr, som i arket (Excel og Python runder litt ulikt).
+ */
+export const ARBEIDSBOKA_KONTROLL = [
+  { id: "nv", navn: "Nåverdi, basis", rader: "26, 28, 30", verdi: { A: 51324.457917, B: 201393.683653, C: 173786.742693 },
+    hent: k => k.basis.nv },
+  { id: "behov", navn: "Finansieringsbehov, basis", rader: "27, 29, 31", verdi: { A: 231900, B: 316100, C: 216696 },
+    hent: k => k.basis.behov },
+  { id: "ingenSalg", navn: "Grensetest: ingen salg, netto", rader: "13 til 15", verdi: { A: -828000, B: -895000, C: -810000 },
+    hent: k => k.ingenSalg.netto },
+  { id: "utsolgt", navn: "Grensetest: utsolgt hver kveld, netto", rader: "16 til 18", verdi: { A: 162000, B: 887000, C: 731520 },
+    hent: k => k.utsolgt.netto },
+];
+const KONTROLL_TOLERANSE = 1;
+const innenfor = (a, b) => Math.abs(a - b) <= KONTROLL_TOLERANSE;
+
+/** Kontrollene mot arbeidsboka. casen = { sesong, saler, program } for casen, uendret. */
+export function kontrollMotArbeidsboka(casen) {
+  const regn = endring => beregnAlle({ ...casen.sesong, ...endring }, casen.saler, casen.program).altI;
+  const basis = regn({}), ingenSalg = regn({ etterspoerselsfaktor: 0 }), utsolgt = regn({ etterspoerselsfaktor: FULLT_HUS });
+  return ARBEIDSBOKA_KONTROLL.map(k => {
+    const per = {};
+    for (const id of Object.keys(k.verdi)) {
+      const faktisk = k.hent({ basis: basis[id], ingenSalg: ingenSalg[id], utsolgt: utsolgt[id] });
+      per[id] = { arbeidsboka: k.verdi[id], konsertplan: faktisk, ok: innenfor(faktisk, k.verdi[id]) };
+    }
+    return { id: k.id, navn: k.navn, rader: k.rader, per, ok: Object.values(per).every(p => p.ok) };
+  });
+}
+
+/** Nåverdien regnet på nytt med månedsrente, slik NPV i Excel gjør det (arket Kontroller rad 10 til 12). */
+export function naaverdiMedMaanedsrente(sesong, cf) {
+  const r = sesong.rente ?? 0;
+  const rm = sesong.konvensjon === "maaned" ? r / 12 : (1 + r) ** (1 / 12) - 1;
+  return cf[0] + cf.slice(1).reduce((sum, c, i) => sum + c / (1 + rm) ** (i + 1), 0);
+}
+
+/**
+ * Kontrollene på tallene nå. For hver plan (alt i hver sal, og egen plan når den blander) regnes samme tall på to måter:
+ *   netto       summert konsert for konsert (bidrag minus fast leie) mot summert måned for måned (rad 7 til 9)
+ *   nåverdi     med månedsrente som NPV i Excel mot motorens diskontering (rad 10 til 12)
+ *   pakke       pakken 1 000 kr dyrere skal gi netto 1 000 kr lavere per konsert (rad 19 til 21)
+ *   saldo       saldoen ved siste månedsslutt mot samlet netto (rad 25)
+ */
+export function kontrollNaa(sesong, saler, program) {
+  const res = beregnAlle(sesong, saler, program);
+  const dyrere = beregnAlle({ ...sesong, pakke: (sesong.pakke ?? 0) + 1000 }, saler, program);
+  const planer = saler.map(s => ({ id: s.id, navn: s.navn, r: res.altI[s.id], d: dyrere.altI[s.id] }));
+  if (res.blandet) planer.push({ id: "egen", navn: "Egen plan", r: res.egen, d: dyrere.egen });
+  const sum = a => a.reduce((t, x) => t + x, 0);
+  const rader = [
+    { id: "netto", navn: "Netto: konsert for konsert mot måned for måned", rader: "7 til 9",
+      to: p => [sum(p.r.perKonsert.map(k => k.bidrag)) - p.r.fastLeie, p.r.netto] },
+    { id: "nv", navn: "Nåverdi: NPV med månedsrente mot motoren", rader: "10 til 12",
+      to: p => [naaverdiMedMaanedsrente(sesong, p.r.cf), p.r.nv] },
+    { id: "pakke", navn: "Pakken 1 000 kr dyrere: netto faller 1 000 kr per konsert", rader: "19 til 21",
+      to: p => [-1000 * program.length, p.d.netto - p.r.netto] },
+    { id: "saldo", navn: "Saldo ved siste månedsslutt mot samlet netto", rader: "25",
+      to: p => [p.r.saldo[p.r.saldo.length - 1], p.r.netto] },
+  ];
+  return { planer: planer.map(p => ({ id: p.id, navn: p.navn })),
+           rader: rader.map(k => {
+             const per = {};
+             for (const p of planer) { const [a, b] = k.to(p); per[p.id] = { a, b, ok: innenfor(a, b) }; }
+             return { id: k.id, navn: k.navn, rader: k.rader, per, ok: Object.values(per).every(x => x.ok) };
+           }) };
+}
+
+/**
+ * Rimelighet: finansieringsbehovet delt opp i postene som er betalt og kommet inn til saldoen er på bunnen.
+ * Ikke en uavhengig regning, men tall som kan sjekkes i hodet mot casen (for C: fem pakker, januaroppgjøret).
+ */
+export function bunnOppdelt(r) {
+  const t = r.saldo.indexOf(Math.min(...r.saldo));
+  const til = linje => r.linjer[linje].slice(0, t + 1).reduce((a, b) => a + b, 0);
+  return { t, pakke: -til("pakke"), oppgjor: til("billetter") + til("bar"), leie: -til("leie"), utgift: -til("utgift"),
+           annet: -(til("uforutsett") + til("markedsforing")), behov: r.behov, saldo: r.saldo[t] };
+}
