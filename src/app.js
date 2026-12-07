@@ -1,5 +1,5 @@
 // Konsertplan: tilstand og rendering. Alt regnes på nytt ved hver endring.
-import { beregnAlle, beregnAltI, beregnScenarioer, handlinger, aktivtScenario, velgScenario, grenser, beslutningsregler, kapasitet, kopi, raadet, utvidelserIBruk, pakkeFor, barTilSceneskift, lokaleeffektGrense, sporEndring, sesongOppstilling, kontrollMotArbeidsboka, kontrollNaa, bunnOppdelt, LAVERE_SALG, varmekart, VARMEKART_SALG, VARMEKART_PAKKE_ENDRING, pakkerRundt } from "./motor.js";
+import { beregnAlle, beregnAltI, beregnScenarioer, handlinger, aktivtScenario, velgScenario, grenser, beslutningsregler, kapasitet, kopi, raadet, utvidelserIBruk, pakkeFor, barTilSceneskift, lokaleeffektGrense, sporEndring, sesongOppstilling, kontrollMotArbeidsboka, kontrollNaa, bunnOppdelt, grenseBehov, LAVERE_SALG, varmekart, VARMEKART_SALG, VARMEKART_PAKKE_ENDRING, pakkerRundt } from "./motor.js";
 import { forslagForKonsert, besteBlanding } from "./forslag.js";
 import { SESONG_2027, SALER_2027, SCENARIOER_2027, SJANGRE, LOKALER_2026, standardSesong } from "./standard-2027.js";
 import { lesLokalt, lagreLokalt, slettLokalt, lastNedFil, lesFil } from "./lagring.js";
@@ -1313,6 +1313,9 @@ function renderKontroll(main) {
           p.ok ? null : h("div", { class: "minus liten" }, `arbeidsboka ${kr(p.arbeidsboka)}`)); }),
         h("td", { class: "svak" }, `rad ${k.rader}`),
         h("td", {}, merke(k.ok))))))),
+    (() => { const g = grenseBehov(standardSesong()); const liste = k => salIder.map(id => `${id} ${kr(g[id][k])}`).join(", ");
+      return h("p", { class: "kontroll-grense" }, h("strong", {}, "Finansieringsbehovet i ytterpunktene: "),
+        `ingen salg gir ${liste("ingenSalg")}, fordi alt må betales og ingenting kommer inn. Utsolgt hver kveld gir fortsatt ${liste("utsolgt")}, fordi pakkene betales før billettpengene kommer. Arket Kontroller har netto for de samme ytterpunktene.`); })(),
     h("p", { class: "notat" }, "Arbeidsbokas tall ble også regnet uavhengig i Python. Alle tre gir samme svar på kronen (Excel og Python skiller seg med under 1 kr på nåverdien).")));
 
   const kol = naa.planer;

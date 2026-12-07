@@ -79,6 +79,10 @@ Valg i kallet: adaptiv tenkning, `effort: "low"` (korte svar, tallene kommer fra
 
 Testene (`test/chat.test.js`) bruker en falsk modell og et falskt `fetch`, og stopper alt nett. De sjekker at verktøyet treffer scenarioene i arbeidsboka på kronen, at verktøysvaret som går tilbake til modellen har motorens tall, at Majas plan ikke endres, hodene i kallet, at nøkkelen bare ligger i hodet, og feilhåndteringen. Med ekte nøkkel er chatten testet av Bjarte 30.11.2026, og den virker.
 
+## Kontroll
+
+Fanen Kontroll (7.12.2026) viser kontrollene som før bare lå i testene, med samme oppsett som arket Kontroller i arbeidsboka. Del 1 regner casen på nytt hver gang og sammenligner nåverdi, behov og grensetestene (netto ved ingen salg og utsolgt) med tallene i arket, så den gjelder uansett hva gliderne står på. Under står behovet i ytterpunktene (C: 810 000 uten salg, 189 000 utsolgt). Del 2 regner samme tall på to måter med verdiene nå, for hver sal og for egen plan når den blander: netto per konsert mot per måned, nåverdi med NPV og månedsrente, pakken 1 000 kr dyrere og saldoen i siste måned. Del 3 deler finansieringsbehovet opp i postene til bunnen (rimelighet). Funksjonene er `kontrollMotArbeidsboka`, `kontrollNaa`, `grenseBehov` og `bunnOppdelt` i `src/motor.js`, testet i `test/kontroll.test.js`.
+
 ## Reglene
 
 Fra oppgaveteksten og arbeidsboka `Sceneskift_AK2_modell.xlsx`. Per konsert i måned m med N betalte billetter: oppgjør N × (350 − 10) i måned m + 1, publikumsutgift N × 10 i måned m, pakke 30 000 måneden før og 30 000 i konsertmåneden. Leie etter salens byggeklosser: fast beløp per konsert, andel av oppgjøret med minimum, engangsbeløp, eller sesongleie med betalingsplan. Nåverdi med (1,04)^(t/12). Finansieringsbehov er laveste saldo ved månedsslutt.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kontrollMotArbeidsboka, kontrollNaa, bunnOppdelt, beregnAlle, naaverdiMedMaanedsrente } from "../src/motor.js";
+import { grenseBehov, kontrollMotArbeidsboka, kontrollNaa, bunnOppdelt, beregnAlle, naaverdiMedMaanedsrente } from "../src/motor.js";
 import { standardSesong } from "../src/standard-2027.js";
 
 const r0 = x => Math.round(x);
@@ -50,4 +50,9 @@ test("rimelighet: bunnen for C er februar, 300 000 i pakker minus 92 004 inn ett
   assert.equal(r0(b.oppgjor - b.leie), 92004);
   assert.equal(r0(b.utgift), 8700);
   assert.equal(r0(b.pakke - b.oppgjor + b.leie + b.utgift + b.annet), 216696);
+});
+
+test("grenseBehov: behovet i ytterpunktene for A, B og C", () => {
+  const g = grenseBehov(standardSesong());
+  assert.deepEqual(["A", "B", "C"].map(id => [r0(g[id].ingenSalg), r0(g[id].utsolgt)]), [[828000, 203000], [895000, 294000], [810000, 189000]]);
 });

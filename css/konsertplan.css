@@ -1128,3 +1128,4 @@ table.kontroll tr.sum td { font-weight: 700; border-top: 2px solid var(--strek);
 .kontroll-merke.ok { background: color-mix(in srgb, var(--pluss) 14%, transparent); color: var(--pluss); }
 .kontroll-merke.feil { background: color-mix(in srgb, var(--minus) 14%, transparent); color: var(--minus); }
 .kontroll-bunn { max-width: 520px; }
+.kontroll-grense { max-width: 80ch; margin-top: 14px; }

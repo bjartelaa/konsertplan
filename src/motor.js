@@ -559,6 +559,13 @@ export function kontrollMotArbeidsboka(casen) {
   });
 }
 
+/** Finansieringsbehovet i ytterpunktene for casen: ingen salg og fullt hus på alle konsertene (svar nr 46). */
+export function grenseBehov(casen) {
+  const regn = f => beregnAlle({ ...casen.sesong, etterspoerselsfaktor: f }, casen.saler, casen.program).altI;
+  const ingen = regn(0), full = regn(FULLT_HUS);
+  return Object.fromEntries(casen.saler.map(s => [s.id, { ingenSalg: ingen[s.id].behov, utsolgt: full[s.id].behov }]));
+}
+
 /** Nåverdien regnet på nytt med månedsrente, slik NPV i Excel gjør det (arket Kontroller rad 10 til 12). */
 export function naaverdiMedMaanedsrente(sesong, cf) {
   const r = sesong.rente ?? 0;

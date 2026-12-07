@@ -564,6 +564,13 @@ function kontrollMotArbeidsboka(casen) {
   });
 }
 
+/** Finansieringsbehovet i ytterpunktene for casen: ingen salg og fullt hus på alle konsertene (svar nr 46). */
+function grenseBehov(casen) {
+  const regn = f => beregnAlle({ ...casen.sesong, etterspoerselsfaktor: f }, casen.saler, casen.program).altI;
+  const ingen = regn(0), full = regn(FULLT_HUS);
+  return Object.fromEntries(casen.saler.map(s => [s.id, { ingenSalg: ingen[s.id].behov, utsolgt: full[s.id].behov }]));
+}
+
 /** Nåverdien regnet på nytt med månedsrente, slik NPV i Excel gjør det (arket Kontroller rad 10 til 12). */
 function naaverdiMedMaanedsrente(sesong, cf) {
   const r = sesong.rente ?? 0;
@@ -2893,6 +2900,9 @@ function renderKontroll(main) {
           p.ok ? null : h("div", { class: "minus liten" }, `arbeidsboka ${kr(p.arbeidsboka)}`)); }),
         h("td", { class: "svak" }, `rad ${k.rader}`),
         h("td", {}, merke(k.ok))))))),
+    (() => { const g = grenseBehov(standardSesong()); const liste = k => salIder.map(id => `${id} ${kr(g[id][k])}`).join(", ");
+      return h("p", { class: "kontroll-grense" }, h("strong", {}, "Finansieringsbehovet i ytterpunktene: "),
+        `ingen salg gir ${liste("ingenSalg")}, fordi alt må betales og ingenting kommer inn. Utsolgt hver kveld gir fortsatt ${liste("utsolgt")}, fordi pakkene betales før billettpengene kommer. Arket Kontroller har netto for de samme ytterpunktene.`); })(),
     h("p", { class: "notat" }, "Arbeidsbokas tall ble også regnet uavhengig i Python. Alle tre gir samme svar på kronen (Excel og Python skiller seg med under 1 kr på nåverdien).")));
 
   const kol = naa.planer;
