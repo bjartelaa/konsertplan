@@ -248,3 +248,17 @@ test("alt i hver sal står fast når programmet får nye oppsett (forslagene og 
   d2.program.forEach((k, i) => { k.salId = b.valg[i].salId; k.oppsett = b.valg[i].oppsett; });
   assert.deepEqual(nv(d2), fasit);
 });
+
+test("oppgjorEtter: 1 er casen, senere oppgjør gir samme netto men større behov og lavere nåverdi (7.12.2026)", () => {
+  const d = standardSesong();
+  assert.equal(d.sesong.oppgjorEtter, 1);
+  const casen = alle(), senere = alle({ oppgjorEtter: 2 }), samme = alle({ oppgjorEtter: 0 });
+  for (const s of ["A", "B", "C"]) {
+    assert.equal(r0(senere.altI[s].netto), r0(casen.altI[s].netto), `${s}: netto`);
+    assert.ok(senere.altI[s].behov > casen.altI[s].behov, `${s}: behov større`);
+    assert.ok(senere.altI[s].nv < casen.altI[s].nv, `${s}: nåverdi lavere`);
+    assert.ok(samme.altI[s].behov < casen.altI[s].behov, `${s}: behov mindre med oppgjør samme måned`);
+  }
+  // Juni-konsertene gjøres da opp i august
+  assert.equal(senere.altI.C.T, 8);
+});

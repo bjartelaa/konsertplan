@@ -1051,7 +1051,7 @@ function fyllResultater(innhold, res) {
   const rad = (navn, verdier, cls = "") => h("tr", { class: cls }, h("td", {}, navn), ...verdier.map(v => h("td", { class: `hoyre tall ${v < 0 ? "minus" : ""}` }, v === 0 ? h("span", { class: "svak" }, "0") : tall(v))));
   innhold.append(h("section", { class: "seksjon", id: "maaned", "data-meny": "Måned for måned" },
     h("h2", {}, "Betalingene måned for måned, egen plan"),
-    fork("p", "ingress", "Start er like før første konsertmåned og diskonteres ikke. Billettoppgjøret kommer måneden etter konserten, leie etter salens vilkår. Følg et tall herfra til stripa øverst."),
+    fork("p", "ingress", `Start er like før første konsertmåned og diskonteres ikke. Billettoppgjøret kommer ${oppgjorTekst(state.data.sesong.oppgjorEtter)}, leie etter salens vilkår. Følg et tall herfra til stripa øverst.`),
     h("div", { class: "tabellramme" }, h("table", { class: "kontantstrom" },
       h("thead", {}, h("tr", {}, h("th", {}, "Kroner"), ...etiketter.map(e => h("th", { class: "hoyre" }, e)))),
       h("tbody", {}, rad("Billettoppgjør", L.billetter), rad("Publikumsutgift", L.utgift), rad("Pakke", L.pakke), rad("Leie", L.leie),
@@ -1444,9 +1444,15 @@ async function sporModellen(tekst) {
   }
 }
 
+/** «måneden etter konserten», «i konsertmåneden» eller «2 måneder etter konserten». */
+function oppgjorTekst(n = 1) {
+  return n === 0 ? "i konsertmåneden" : n === 1 ? "måneden etter konserten" : `${n} måneder etter konserten`;
+}
+
 const FELT_SESONG = [
     ["billettpris", "Billettpris", "kr", "Oppgaveteksten: 350 kr per betalt billett, alle billetter i 2027", { step: 10 }],
     ["gebyr", "Billettgebyr", "kr", "Trekkes i oppgjøret fra Flytbillett, 10 kr per betalt billett", { step: 1 }],
+    ["oppgjorEtter", "Billettoppgjøret kommer", "mnd etter", "Oppgaveteksten: Flytbillett gjør opp måneden etter konserten. 0 betyr samme måned", { step: 1, min: 0, max: 3 }],
     ["utgiftPerBillett", "Publikumsavhengig utgift", "kr", "10 kr per betalt billett, betalt i konsertmåneden", { step: 1 }],
     ["pakke", "Artist og produksjon, pakke", "kr", "Rigg & Ro: 60 000 kr per konsert, fast etter signering", { step: 1000 }],
     ["pakkeDel1Andel", "Del av pakken måneden før", "%", "Halvparten måneden før, resten i konsertmåneden", { step: 5, pst: true }],
@@ -1470,6 +1476,7 @@ const FELT_UTENFOR = [
 const SPOR_HVORFOR = {
   billettpris: "Billettoppgjøret er billettpris minus gebyr per betalt billett, og kommer måneden etter konserten. C betaler 18 % av oppgjøret i leie (minst 7 500 kr), så leien i C følger med. A og B har fast leie.",
   gebyr: "Gebyret trekkes i billettoppgjøret, som kommer måneden etter konserten. Leien i C er 18 % av oppgjøret etter gebyr, så den følger med. A og B har fast leie.",
+  oppgjorEtter: "Billettpengene er de samme, de kommer bare tidligere eller senere. Pakken og utgiftene betales som før, så jo senere oppgjøret kommer, jo lenger ligger Maja ute med pengene. Det endrer saldoen og finansieringsbehovet, og litt av nåverdien. Leien i C følger sin egen avtale (måneden etter konserten). Baren gjøres opp sammen med billettene.",
   utgiftPerBillett: "Utgiften betales per betalt billett i konsertmåneden. Den treffer alle salene, mest der det selges flest billetter.",
   pakke: "Pakken betales for hver av de tolv konsertene, halvparten måneden før og resten i konsertmåneden. Den betales før billettpengene kommer, så den senker også bunnen på kontoen.",
   pakkeDel1Andel: "Summen for pakken er den samme. Bare fordelingen mellom måneden før og konsertmåneden endres, så saldoen underveis og litt av nåverdien flytter seg.",
@@ -1487,6 +1494,7 @@ const SPOR_HVORFOR = {
 const SPOR_PAAVIRKER = {
   billettpris: { konsert: ["n", "billettnetto", "leie", "bidrag"], linjer: ["billetter", "leie"] },
   gebyr: { konsert: ["n", "billettnetto", "leie", "bidrag"], linjer: ["billetter", "leie"] },
+  oppgjorEtter: { konsert: [], linjer: ["billetter", "bar"] },
   utgiftPerBillett: { konsert: ["n", "utgift", "bidrag"], linjer: ["utgift"] },
   pakke: { konsert: ["pakke", "bidrag"], linjer: ["pakke"] },
   pakkeDel1Andel: { konsert: ["pakke"], linjer: ["pakke"] },
@@ -1515,7 +1523,7 @@ function sporDef(felt) {
  * panelet lukkes. Mens du drar, regnes bare løypa på nytt. Når du slipper, regnes hele siden. Område og steg per felt,
  * etterspørselen og pakken som gliderne i Resultater. */
 const SPOR_GLIDER = {
-  billettpris: [200, 500, 10], gebyr: [0, 40, 1], utgiftPerBillett: [0, 50, 1], pakke: [48000, 78000, 500],
+  billettpris: [200, 500, 10], gebyr: [0, 40, 1], oppgjorEtter: [0, 3, 1], utgiftPerBillett: [0, 50, 1], pakke: [48000, 78000, 500],
   pakkeDel1Andel: [0, 1, 0.05], rente: [0, 0.12, 0.005], ramme: [100000, 500000, 5000], etterspoerselsfaktor: [0.5, 1.3, 0.01],
   laanRente: [0, 0.2, 0.005], barPerGjest: [0, 200, 5], barAndel: [0, 1, 0.05], uforutsett: [0, 20000, 500], markedsforing: [0, 60000, 1000],
 };
@@ -1853,7 +1861,7 @@ function renderForutsetninger(main) {
     const basis = SESONG_2027[felt];
     return h("div", { class: "rad" },
       h("label", { for: `f-${felt}` }, navn, o.merke ? h("span", { class: "merke varsel", style: "margin-left: 8px" }, o.merke) : null),
-      h("input", { id: `f-${felt}`, type: "number", step: o.step, min: o.min, value: vis(s[felt] ?? 0), onchange: e => { const v = Math.max(o.min ?? -Infinity, Number(e.target.value) || 0); s[felt] = o.pst ? v / 100 : v; oppdater(); } }),
+      h("input", { id: `f-${felt}`, type: "number", step: o.step, min: o.min, max: o.max, value: vis(s[felt] ?? 0), onchange: e => { const v = Math.min(o.max ?? Infinity, Math.max(o.min ?? -Infinity, Number(e.target.value) || 0)); s[felt] = o.pst ? v / 100 : v; oppdater(); } }),
       h("span", { class: "svak" }, enhet),
       fork("span", "liten svak", kilde),
       h("div", { class: "rad-knapper" },
@@ -1878,7 +1886,7 @@ function renderForutsetninger(main) {
     h("h2", {}, "Forutsetningene for sesongen"),
     fork("p", "ingress", "Tallene fra Majas e-post og vedleggene. Alt kan endres, og alt kan settes tilbake. Faste 2026-kroner, før skatt og finansiering."),
     boks,
-    fork("p", "notat", "Det som ikke kan endres her: strukturen i betalingene. Billettoppgjøret kommer alltid måneden etter konserten, publikumsutgiften i konsertmåneden, og pakken i to deler. Det er slik casen er lagt opp, og slik arbeidsboka regner.")));
+    fork("p", "notat", "Det som ikke kan endres her: strukturen i betalingene. Publikumsutgiften betales i konsertmåneden, og pakken i to deler. Når billettoppgjøret kommer, og hvor stor del av pakken som går måneden før, kan endres over. Det er slik casen er lagt opp, og slik arbeidsboka regner.")));
   // Utvidelser utenfor casen: standard 0, som gir casens tall
   main.append(h("section", { class: "seksjon", id: "utenfor-casen", "data-meny": "Utenfor casen" },
     h("h2", {}, "Utenfor casen"),

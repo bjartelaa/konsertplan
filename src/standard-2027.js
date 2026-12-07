@@ -9,6 +9,7 @@ export const SESONG_2027 = {
   aar: 2027,
   billettpris: 350,          // kr per betalt billett, alle billetter (ingen rabatter i 2027)
   gebyr: 10,                 // kr per betalt billett, trekkes i billettoppgjøret
+  oppgjorEtter: 1,           // måneder fra konserten til billettoppgjøret. Oppgaveteksten: måneden etter
   utgiftPerBillett: 10,      // andre publikumsavhengige utgifter, betalt i konsertmåneden
   pakke: 60000,              // artist og øvrig produksjon (Rigg & Ro), fast per konsert
   pakkeDel1Andel: 0.5,       // halvparten måneden før, resten i konsertmåneden

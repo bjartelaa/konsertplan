@@ -49,7 +49,7 @@ function slikRegnesDet(s) {
   const r = prosent1(s.rente), lr = prosent1(s.laanRente);
   return {
     pengene_per_konsert:
-      `Billettoppgjøret er antall betalte billetter ganger (billettpris ${tallC(s.billettpris)} kr minus gebyr ${tallC(s.gebyr)} kr), og kommer måneden etter konserten. ` +
+      `Billettoppgjøret er antall betalte billetter ganger (billettpris ${tallC(s.billettpris)} kr minus gebyr ${tallC(s.gebyr)} kr), og kommer ${(s.oppgjorEtter ?? 1) === 0 ? "i konsertmåneden" : (s.oppgjorEtter ?? 1) === 1 ? "måneden etter konserten" : `${s.oppgjorEtter} måneder etter konserten`}. ` +
       `Publikumsutgiften er ${tallC(s.utgiftPerBillett)} kr per billett, betalt i konsertmåneden. ` +
       `Pakken fra Rigg & Ro betales med ${prosent1(s.pakkeDel1Andel ?? 0.5)} % måneden før konserten og resten i konsertmåneden. ` +
       `Leien følger vilkårene til salen (se saler). Antall billetter er forventet salg, men aldri mer enn plassene i salen.`,

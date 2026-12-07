@@ -6,7 +6,7 @@
 // billettoppgjøret kommer, eller senere hvis en leiebyggekloss forfaller senere.
 //
 // Per konsert i måned m med N betalte billetter:
-//   billettoppgjør   + N × (billettpris − gebyr)      i m + 1
+//   billettoppgjør   + N × (billettpris − gebyr)      i m + oppgjorEtter (casen: 1, måneden etter)
 //   publikumsutgift  − N × utgiftPerBillett          i m
 //   pakke, del 1     − pakke × pakkeDel1Andel        i m − 1 (t0 for første måned)
 //   pakke, del 2     − pakke × (1 − pakkeDel1Andel)  i m
@@ -15,7 +15,7 @@
 //
 // Utvidelser utenfor casen. Alle har standard 0 og gir da casens tall, fordi oppgaveteksten sier at det
 // utover postene i tabellen og lokaleleien ikke er andre inntekter eller kostnader:
-//   bar              + N × sesong.barPerGjest × sesong.barAndel   i m + 1 (gjøres opp som billettene)
+//   bar              + N × sesong.barPerGjest × sesong.barAndel   i m + oppgjorEtter (gjøres opp som billettene)
 //   uforutsett       − sesong.uforutsett                          i m (kostnader pakken ikke dekker)
 //   markedsføring    − sesong.markedsforing / antall konserter    i m − 1 (ekstra markedsføring for sesongen, fordelt likt, måneden før)
 //   pakke per konsert: pakken for konserten er sesong.pakke + konsert.pakkeAvvik
@@ -103,9 +103,9 @@ function diskonteringsfaktor(sesong, t) {
 }
 
 /** Siste tidspunkt på tidslinja for et program og de salene som brukes. */
-export function sisteTidspunkt(program, salerIBruk) {
+export function sisteTidspunkt(program, salerIBruk, oppgjorEtter = 1) {
   let T = 1;
-  for (const k of program) T = Math.max(T, k.maaned + 1); // oppgjøret kommer i m + 1
+  for (const k of program) T = Math.max(T, k.maaned + oppgjorEtter); // oppgjøret kommer i m + oppgjorEtter
   for (const s of salerIBruk) {
     for (const b of s.leie ?? []) {
       if (b.type === "engang") T = Math.max(T, b.tidspunkt ?? 0);
@@ -127,7 +127,9 @@ export function beregnPlan(sesong, saler, program, salVelger) {
     return typeof s === "string" ? salAv.get(s) : s;
   });
   const salerIBruk = [...new Set(valgt.filter(Boolean))];
-  const T = sisteTidspunkt(program, salerIBruk);
+  // Måneder fra konserten til billettoppgjøret (Flytbillett). Casen: måneden etter. Forutsetning fra 7.12.2026
+  const oppgjorEtter = Math.max(0, Math.round(sesong.oppgjorEtter ?? 1));
+  const T = sisteTidspunkt(program, salerIBruk, oppgjorEtter);
   const cf = new Array(T + 1).fill(0);
   const linjer = { billetter: cf.slice(), utgift: cf.slice(), pakke: cf.slice(), leie: cf.slice(), bar: cf.slice(), uforutsett: cf.slice(), markedsforing: cf.slice() };
   const legg = (linje, t, belop) => { const i = Math.max(0, Math.min(T, t)); cf[i] += belop; linjer[linje][i] += belop; };
@@ -146,11 +148,11 @@ export function beregnPlan(sesong, saler, program, salVelger) {
     const billettnetto = n * (sesong.billettpris - sesong.gebyr);
     const utgift = n * sesong.utgiftPerBillett;
     const bar = n * barPerBillett;
-    legg("billetter", m + 1, billettnetto);
+    legg("billetter", m + oppgjorEtter, billettnetto);
     legg("utgift", m, -utgift);
     legg("pakke", m - 1, -pakke * del1);
     legg("pakke", m, -pakke * (1 - del1));
-    if (bar) legg("bar", m + 1, bar);
+    if (bar) legg("bar", m + oppgjorEtter, bar);
     if (uforutsett) legg("uforutsett", m, -uforutsett);
     if (markedsforing) legg("markedsforing", m - 1, -markedsforing);
     const leie = leieForKonsert(sesong, sal, n);
