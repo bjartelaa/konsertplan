@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { rensOrdrer, avstemOppgjor, lesCsv, dekodCsv, kodeTilNr } from "../src/data.js";
+import { perKonsertNr, rensOrdrer, avstemOppgjor, lesCsv, dekodCsv, kodeTilNr } from "../src/data.js";
 import { ORDRER_2026_CSV, OPPGJOR_2026_CSV } from "../src/data-2026.js";
 import { standardSesong } from "../src/standard-2027.js";
 
@@ -72,4 +72,12 @@ test("lesCsv tåler BOM og tomme linjer", () => {
   const { kolonner, rader } = lesCsv("﻿a;b\n\n1;2\n");
   assert.deepEqual(kolonner, ["a", "b"]);
   assert.equal(rader.length, 1);
+});
+
+test("koblingen mot programmet går på konsertnummeret: K1 og K01 er samme konsert", () => {
+  const hode = "Transaksjon;Konsertkode;Type;Status;Billettype;Antall;Beløp (kr)";
+  const m = perKonsertNr(rensOrdrer([hode, "A;K1;Ordre;Fullført;Ordinær;2;700", "B;K01;Ordre;Fullført;Ordinær;3;1050", "C;K12;Ordre;Fullført;Ordinær;1;350"].join("\n")));
+  assert.equal(m.get(1).betalte, 5);
+  assert.equal(m.get(12).betalte, 1);
+  assert.equal(perKonsertNr(rensOrdrer(ORDRER_2026_CSV)).size, 12);
 });

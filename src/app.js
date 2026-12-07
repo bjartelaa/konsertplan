@@ -2,7 +2,7 @@
 import { beregnAlle, beregnAltI, beregnScenarioer, handlinger, aktivtScenario, velgScenario, grenser, beslutningsregler, kapasitet, kopi, raadet, utvidelserIBruk, pakkeFor, barTilSceneskift, lokaleeffektGrense, sporEndring, sesongOppstilling, kontrollMotArbeidsboka, kontrollNaa, bunnOppdelt, grenseBehov, LAVERE_SALG, varmekart, VARMEKART_SALG, VARMEKART_PAKKE_ENDRING, pakkerRundt } from "./motor.js";
 import { forslagForKonsert, besteBlanding } from "./forslag.js";
 import { SESONG_2027, SALER_2027, SCENARIOER_2027, SJANGRE, LOKALER_2026, standardSesong } from "./standard-2027.js";
-import { rensOrdrer, avstemOppgjor, dekodCsv, kodeTilNr, FORKLARTE_AVVIK } from "./data.js";
+import { rensOrdrer, avstemOppgjor, dekodCsv, perKonsertNr, FORKLARTE_AVVIK } from "./data.js";
 import { ORDRER_2026_CSV, OPPGJOR_2026_CSV, ORDRER_2026_NAVN } from "./data-2026.js";
 import { lesLokalt, lagreLokalt, slettLokalt, lastNedFil, lesFil } from "./lagring.js";
 import { tegnSaldo, tegnBidrag, tegnBro } from "./figurer.js";
@@ -1991,6 +1991,8 @@ function innebygdData() {
 }
 const dataVis = { rader: false, slag: "alle", konsert: "alle", opplastet: null, melding: null };
 const kodeFor = nr => `K${String(nr).padStart(2, "0")}`;
+/** Konserter med et salg i 2026 som forventet salg kan settes tilbake til (nye konserter har ikke det). */
+const harSalg2026 = k => k.salg2026 != null;
 const SLAG_NAVN = { ordre: "Ordre", refusjon: "Refusjon", fri: "Fribillett", avbrutt: "Avbrutt, tas bort", duplikat: "Duplikat, tas bort" };
 
 async function lastOppOrdrer(fil) {
@@ -2006,8 +2008,9 @@ async function lastOppOrdrer(fil) {
 
 function brukSomForventet(kilde) {
   let n = 0;
+  const perNr = perKonsertNr(kilde.res);
   for (const k of state.data.program) {
-    const p = kilde.res.perKonsert[kodeFor(k.nr)];
+    const p = perNr.get(k.nr);
     if (p) { k.forventetSalg = Math.max(0, p.betalte); n++; }
   }
   dataVis.melding = { type: "ok", tekst: `Forventet salg i Program er satt fra ${kilde.navn} for ${n} av ${state.data.program.length} konserter. Alle tallene i Konsertplan regner nå med det.` };
@@ -2025,7 +2028,7 @@ function renderData() {
 
   // Kilde og knapper
   const filInput = h("input", { type: "file", accept: ".csv,text/csv", hidden: true, onchange: e => { const f = e.target.files?.[0]; if (f) lastOppOrdrer(f); e.target.value = ""; } });
-  const avvikProgram = d.program.some(k => k.forventetSalg !== k.salg2026);
+  const avvikProgram = d.program.some(k => harSalg2026(k) && k.forventetSalg !== k.salg2026);
   sek.append(h("div", { class: "data-kilde" },
     h("div", {}, h("span", { class: "svak" }, kilde.innebygd ? "Fila: " : "Lastet opp: "), h("strong", {}, kilde.navn),
       h("span", { class: "svak" }, kilde.innebygd ? " (casens fil, ligger i Konsertplan)" : " (bare i denne nettleseren, til siden lastes på nytt)")),
@@ -2056,13 +2059,14 @@ function renderData() {
 
   // Per konsert: fra ordrene til salget i planen
   const visAvstemming = kilde.innebygd;
-  const kjente = new Set(d.program.map(k => kodeFor(k.nr)));
-  const ukjente = Object.keys(res.perKonsert).filter(k => !kjente.has(k));
+  const perNr = perKonsertNr(res);
+  const kjente = new Set(d.program.map(k => k.nr));
+  const ukjente = Object.values(res.perKonsert).filter(p => !kjente.has(p.nr)).map(p => p.konsert);
   const hode = [h("th", {}, "Konsert"), h("th", { class: "hoyre" }, "Betalte i ordrene"),
     ...(visAvstemming ? [h("th", { class: "hoyre" }, "Oppgjøret"), h("th", {}, "Stemmer?")] : []),
     h("th", { class: "hoyre" }, "Forventet salg i Program"), h("th", { class: "hoyre" }, "Solgt i egen plan")];
   const rader = d.program.map((k, i) => {
-    const kode = kodeFor(k.nr), p = res.perKonsert[kode], a = kilde.avstemt?.[kode];
+    const kode = kodeFor(k.nr), p = perNr.get(k.nr), a = kilde.avstemt?.[kode];
     const pk = res2.perKonsert[i];
     const stemmer = a ? (a.stemmer ? h("span", { class: "kontroll-merke ok" }, "Ja")
       : FORKLARTE_AVVIK[kode] ? h("span", { class: "data-forklart", title: FORKLARTE_AVVIK[kode] }, h("span", { class: "kontroll-merke forklart" }, `${tall(a.avvikBilletter)} billetter`), h("div", { class: "liten svak" }, FORKLARTE_AVVIK[kode]))
@@ -2076,7 +2080,7 @@ function renderData() {
       h("td", { class: "hoyre tall" }, pk ? tall(pk.n) : "", pk?.kappet ? h("span", { class: "liten svak" }, ` taket i ${pk.sal}`) : pk?.sal ? h("span", { class: "liten svak" }, ` i ${pk.sal}`) : null));
   });
   const sum = a => a.reduce((x, y) => x + y, 0);
-  const fot = h("tr", { class: "sum" }, h("td", {}, "Sum"), h("td", { class: "hoyre tall" }, tall(sum(d.program.map(k => res.perKonsert[kodeFor(k.nr)]?.betalte ?? 0)))),
+  const fot = h("tr", { class: "sum" }, h("td", {}, "Sum"), h("td", { class: "hoyre tall" }, tall(sum(d.program.map(k => perNr.get(k.nr)?.betalte ?? 0)))),
     ...(visAvstemming ? [h("td", { class: "hoyre tall" }, tall(sum(Object.values(kilde.avstemt).map(a => a.betalte)))), h("td", {}, `${Object.values(kilde.avstemt).filter(a => a.stemmer).length} av ${Object.keys(kilde.avstemt).length}`)] : []),
     h("td", { class: "hoyre tall" }, tall(sum(d.program.map(k => k.forventetSalg)))), h("td", { class: "hoyre tall" }, tall(sum(res2.perKonsert.map(k => k.n)))));
   sek.append(h("h3", { class: "data-h3" }, "2. Per konsert: fra ordrene til salget i planen"),
@@ -2086,9 +2090,9 @@ function renderData() {
     h("div", { class: "tabellramme" }, h("table", { class: "kontroll data-konserter" }, h("thead", {}, h("tr", {}, ...hode)), h("tbody", {}, ...rader, fot))));
   const knapper = h("div", { class: "verktoylinje" },
     dataVis.opplastet ? h("button", { type: "button", class: "spor-knapp", onclick: () => brukSomForventet(dataVis.opplastet) }, "Bruk som forventet salg i Program") : null,
-    avvikProgram ? h("button", { type: "button", class: "stille", onclick: () => { for (const k of d.program) k.forventetSalg = k.salg2026; dataVis.melding = { type: "ok", tekst: "Forventet salg er satt tilbake til salget i 2026, som i casen." }; oppdater(); } }, "Sett forventet salg tilbake til casen") : null);
+    avvikProgram ? h("button", { type: "button", class: "stille", onclick: () => { for (const k of d.program) if (harSalg2026(k)) k.forventetSalg = k.salg2026; dataVis.melding = { type: "ok", tekst: "Forventet salg er satt tilbake til salget i 2026, som i casen." }; oppdater(); } }, "Sett forventet salg tilbake til casen") : null);
   if (knapper.children.length) sek.append(knapper);
-  const mangler = d.program.filter(k => !res.perKonsert[kodeFor(k.nr)]);
+  const mangler = d.program.filter(k => !perNr.has(k.nr));
   if (ukjente.length || mangler.length) sek.append(h("p", { class: "data-melding varsel" },
     ukjente.length ? `Konserter i fila som ikke er i programmet, og som ikke brukes: ${ukjente.join(", ")}. ` : "",
     mangler.length ? `Konserter i programmet uten rader i fila, som beholder forventet salg: ${mangler.map(k => kodeFor(k.nr)).join(", ")}.` : ""));

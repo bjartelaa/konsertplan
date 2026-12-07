@@ -129,6 +129,17 @@ export function avstemOppgjor(perKonsert, oppgjorTekst, gebyrPerBillett) {
   return ut;
 }
 
+/** Summene per konsert slått opp på konsertnummeret (K01, K1 og k01 er alle konsert 1). Koblingen mot programmet. */
+export function perKonsertNr(res) {
+  const m = new Map();
+  for (const p of Object.values(res.perKonsert)) {
+    if (p.nr == null) continue;
+    const f = m.get(p.nr);
+    m.set(p.nr, f ? { ...f, betalte: f.betalte + p.betalte, belop: f.belop + p.belop, fri: f.fri + p.fri } : p);
+  }
+  return m;
+}
+
 /** Kjente avvik i 2026-dataene, forklart i forstaelse.md kap. 3. Vises bare for den innebygde fila. */
 export const FORKLARTE_AVVIK = {
   K10: "Refusjon etter utbetalingen: RF-26-0023 (2 billetter, 12.06) kom etter at oppgjøret var betalt 09.06. Ordrene er riktige.",
