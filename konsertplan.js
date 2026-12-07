@@ -912,7 +912,7 @@ function lesCsv(tekst) {
       if (c === '"' && s[i + 1] === '"') { cur += '"'; i++; }
       else if (c === '"') q = false;
       else { if (c === "\n") linje++; cur += c; }
-    } else if (c === '"') q = true;
+    } else if (c === '"' && cur.trim() === "") { q = true; cur = ""; }   // bare først i feltet: 12" stå er tekst
     else if (c === skille) { felt.push(cur.trim()); cur = ""; }
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && s[i + 1] === "\n") i++;
@@ -921,9 +921,10 @@ function lesCsv(tekst) {
   }
   if (cur !== "" || felt.length) slutt();
   if (!poster.length) return { kolonner: [], rader: [] };
+  if (q) poster.aapent = poster[poster.length - 1].linje;   // anførselstegn som aldri ble lukket
   const kolonner = poster[0].felt;
   const rader = poster.slice(1).map(p => ({ linje: p.linje, felt: Object.fromEntries(kolonner.map((k, j) => [k, p.felt[j] ?? ""])) }));
-  return { kolonner, rader };
+  return { kolonner, rader, ...(poster.aapent ? { aapentFelt: poster.aapent } : {}) };
 }
 
 /** Tall fra en celle: «1 234», «1234,50» og «1.234,50» (norsk Excel) og «1234.50». Tomt eller ugyldig gir null. */
@@ -943,7 +944,7 @@ function kodeTilNr(kode) { const m = String(kode ?? "").match(/(\d+)/); return m
  */
 function rensOrdrer(tekst) {
   if (!String(tekst ?? "").replace(/^\uFEFF/, "").trim()) return { feil: "Fila er tom." };
-  const { kolonner, rader } = lesCsv(tekst);
+  const { kolonner, rader, aapentFelt } = lesCsv(tekst);
   const mangler = ORDRE_KOLONNER.filter(k => !kolonner.includes(k));
   if (mangler.length) {
     const oppgjor = kolonner.includes("Arrangement") && kolonner.includes("Utbetalt (kr)");
@@ -952,7 +953,7 @@ function rensOrdrer(tekst) {
       : `Fila mangler ${mangler.length === 1 ? "kolonnen" : "kolonnene"} ${mangler.map(k => `«${k}»`).join(", ")}. Den må ha samme kolonner som ordreeksporten fra Flytbillett.` };
   }
   if (!rader.length) return { feil: "Fila har ingen rader under overskriften." };
-  const advarsler = [];
+  const advarsler = aapentFelt ? [`Linje ${aapentFelt}: et anførselstegn lukkes aldri, så resten av fila ble lest som ett felt. Sjekk fila.`] : [];
   let positiveRefusjoner = 0;
   const sett = new Map();
   const ut = rader.map(r => {
@@ -1795,7 +1796,7 @@ function chatForslag(t) {
 // ---- src/app.js ----
 // Konsertplan: tilstand og rendering. Alt regnes på nytt ved hver endring.
 
-const tall = v => (Math.round(v ?? 0) || 0).toLocaleString("nb-NO");   // || 0: aldri «−0»
+const tall = v => { const r = Math.round(v ?? 0); return (r === 0 ? 0 : r).toLocaleString("nb-NO"); };   // aldri «−0», men NaN vises
 const kr = v => tall(v) + " kr";
 const pst = v => Math.round(v * 100) + " %";
 /**
@@ -3112,7 +3113,7 @@ function renderKontroll(main) {
   main.append(h("section", { class: "seksjon" },
     h("h2", { id: "kontroll-naa", "data-meny": "Henger sammen nå" }, "2. Tallene henger sammen, med verdiene nå"),
     fork("p", "ingress kontroll-ingress", "Samme tall regnet på to måter skal bli like. Disse følger gliderne og forutsetningene, så de gjelder også for egne verdier. Tallet til venstre er den andre måten, tallet til høyre er det Konsertplan viser."),
-    fork("p", "notat", "Netto per konsert og pakketesten er uavhengige regninger. Nåverdien og saldoen er samme regning skrevet på en annen måte, som i arket Kontroller: de fanger skrivefeil i formlene, ikke feil i selve metoden."),
+    fork("p", "notat", "Netto per konsert (summert per konsert i stedet for per måned) og pakketesten er regnet uavhengig. Nåverdien (Excels NPV på samme kontantstrøm) og saldoen (siste måned mot samlet netto) er samme regning skrevet på en annen måte, også i arket Kontroller rad 10 til 12 og 25. De fanger skrivefeil i formlene, ikke feil i selve metoden."),
     h("div", { class: "tabellramme" }, h("table", { class: "kontroll" },
       h("thead", {}, h("tr", {}, h("th", {}, "Kontroll"), ...kol.map(p => h("th", { class: "hoyre" }, p.id === "egen" ? p.navn : `${p.id}: ${p.navn}`)), h("th", {}, "Arket Kontroller"), h("th", {}, ""))),
       h("tbody", {}, ...naa.rader.map(k => h("tr", {},

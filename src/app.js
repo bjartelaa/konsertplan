@@ -8,7 +8,7 @@ import { lesLokalt, lagreLokalt, slettLokalt, lastNedFil, lesFil } from "./lagri
 import { tegnSaldo, tegnBidrag, tegnBro } from "./figurer.js";
 import { nySamtale, spor, lagKall, lesNokkel, lagreNokkel, glemNokkel, brukEndring, avsnitt, chatForslag, tilstand } from "./chat.js";
 
-const tall = v => (Math.round(v ?? 0) || 0).toLocaleString("nb-NO");   // || 0: aldri «−0»
+const tall = v => { const r = Math.round(v ?? 0); return (r === 0 ? 0 : r).toLocaleString("nb-NO"); };   // aldri «−0», men NaN vises
 const kr = v => tall(v) + " kr";
 const pst = v => Math.round(v * 100) + " %";
 /**
@@ -1325,7 +1325,7 @@ function renderKontroll(main) {
   main.append(h("section", { class: "seksjon" },
     h("h2", { id: "kontroll-naa", "data-meny": "Henger sammen nå" }, "2. Tallene henger sammen, med verdiene nå"),
     fork("p", "ingress kontroll-ingress", "Samme tall regnet på to måter skal bli like. Disse følger gliderne og forutsetningene, så de gjelder også for egne verdier. Tallet til venstre er den andre måten, tallet til høyre er det Konsertplan viser."),
-    fork("p", "notat", "Netto per konsert og pakketesten er uavhengige regninger. Nåverdien og saldoen er samme regning skrevet på en annen måte, som i arket Kontroller: de fanger skrivefeil i formlene, ikke feil i selve metoden."),
+    fork("p", "notat", "Netto per konsert (summert per konsert i stedet for per måned) og pakketesten er regnet uavhengig. Nåverdien (Excels NPV på samme kontantstrøm) og saldoen (siste måned mot samlet netto) er samme regning skrevet på en annen måte, også i arket Kontroller rad 10 til 12 og 25. De fanger skrivefeil i formlene, ikke feil i selve metoden."),
     h("div", { class: "tabellramme" }, h("table", { class: "kontroll" },
       h("thead", {}, h("tr", {}, h("th", {}, "Kontroll"), ...kol.map(p => h("th", { class: "hoyre" }, p.id === "egen" ? p.navn : `${p.id}: ${p.navn}`)), h("th", {}, "Arket Kontroller"), h("th", {}, ""))),
       h("tbody", {}, ...naa.rader.map(k => h("tr", {},

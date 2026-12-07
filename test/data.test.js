@@ -156,3 +156,12 @@ test("avstemmingen tåler øre i oppgjøret", () => {
   const opp = "Arrangement;Konsertdato;Konsertmåned;Betalt dato;Lokale i 2026;Lokalenavn;Total publikumskapasitet;Fribilletter;Registrert oppmøte;Gebyr (kr);Utbetalt (kr)\nK01;2026-01-16;1;2026-02-05;H01;Verkstedet;320;0;2;20;680,40\n";
   assert.equal(avstemOppgjor(per, opp, 10).K01.stemmer, true);
 });
+
+test("anførselstegn midt i et felt er tekst og sluker ikke resten av fila", () => {
+  const r = rensOrdrer([HODE, 'A1;K01;Ordre;Fullført;Ordinær 12" stå;2;700', "A2;K01;Ordre;Fullført;Ordinær;1;350", "A3;K02;Ordre;Fullført;Ordinær;1;350"].join("\n"));
+  assert.equal(r.trinn.rader, 3);
+  assert.equal(r.trinn.betalte, 4);
+  assert.deepEqual(r.advarsler, []);
+  const u = rensOrdrer([HODE, 'A1;K01;Ordre;Fullført;"Ordinær;2;700', "A2;K01;Ordre;Fullført;Ordinær;1;350"].join("\n"));
+  assert.match(u.advarsler[0], /lukkes aldri/);
+});

@@ -33,7 +33,7 @@ export function lesCsv(tekst) {
       if (c === '"' && s[i + 1] === '"') { cur += '"'; i++; }
       else if (c === '"') q = false;
       else { if (c === "\n") linje++; cur += c; }
-    } else if (c === '"') q = true;
+    } else if (c === '"' && cur.trim() === "") { q = true; cur = ""; }   // bare først i feltet: 12" stå er tekst
     else if (c === skille) { felt.push(cur.trim()); cur = ""; }
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && s[i + 1] === "\n") i++;
@@ -42,9 +42,10 @@ export function lesCsv(tekst) {
   }
   if (cur !== "" || felt.length) slutt();
   if (!poster.length) return { kolonner: [], rader: [] };
+  if (q) poster.aapent = poster[poster.length - 1].linje;   // anførselstegn som aldri ble lukket
   const kolonner = poster[0].felt;
   const rader = poster.slice(1).map(p => ({ linje: p.linje, felt: Object.fromEntries(kolonner.map((k, j) => [k, p.felt[j] ?? ""])) }));
-  return { kolonner, rader };
+  return { kolonner, rader, ...(poster.aapent ? { aapentFelt: poster.aapent } : {}) };
 }
 
 /** Tall fra en celle: «1 234», «1234,50» og «1.234,50» (norsk Excel) og «1234.50». Tomt eller ugyldig gir null. */
@@ -64,7 +65,7 @@ export function kodeTilNr(kode) { const m = String(kode ?? "").match(/(\d+)/); r
  */
 export function rensOrdrer(tekst) {
   if (!String(tekst ?? "").replace(/^\uFEFF/, "").trim()) return { feil: "Fila er tom." };
-  const { kolonner, rader } = lesCsv(tekst);
+  const { kolonner, rader, aapentFelt } = lesCsv(tekst);
   const mangler = ORDRE_KOLONNER.filter(k => !kolonner.includes(k));
   if (mangler.length) {
     const oppgjor = kolonner.includes("Arrangement") && kolonner.includes("Utbetalt (kr)");
@@ -73,7 +74,7 @@ export function rensOrdrer(tekst) {
       : `Fila mangler ${mangler.length === 1 ? "kolonnen" : "kolonnene"} ${mangler.map(k => `«${k}»`).join(", ")}. Den må ha samme kolonner som ordreeksporten fra Flytbillett.` };
   }
   if (!rader.length) return { feil: "Fila har ingen rader under overskriften." };
-  const advarsler = [];
+  const advarsler = aapentFelt ? [`Linje ${aapentFelt}: et anførselstegn lukkes aldri, så resten av fila ble lest som ett felt. Sjekk fila.`] : [];
   let positiveRefusjoner = 0;
   const sett = new Map();
   const ut = rader.map(r => {
